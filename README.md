@@ -1,6 +1,6 @@
 # Rhay Studio Android
 
-Application Android native contenant Rhay Studio 5.10.5.
+Application Android native contenant Rhay Studio 5.10.6.
 
 ## Correctifs inclus
 
@@ -11,6 +11,27 @@ Application Android native contenant Rhay Studio 5.10.5.
 - export vers `Musique/Rhay Studio` via MediaStore ;
 - export WAV, MP3, FLAC, AAC/M4A et projet `.rhayproj` géré par l'interface Web ;
 - compilation reproductible par GitHub Actions.
+
+## Moteur audio mobile 5.10.6
+
+- mode Éco CPU activé par défaut et mémorisé par appareil ;
+- tampon de lecture équilibré pour éviter les craquements ;
+- compensation automatique du retard cumulé des compresseurs et groupes ;
+- réverbe algorithmique légère, suréchantillonnage réduit et exciteur suspendu uniquement pendant l'aperçu Éco ;
+- rendu d'export hors ligne inchangé : chaîne complète, convolution et suréchantillonnage HQ à 48 kHz ;
+- les pistes muettes, vides ou inaudibles ne construisent pas leur rack lourd.
+
+Le mode Éco est recommandé sur smartphone. Pour les projets chargés, centraliser la réverbe et le delay sur un groupe évite de calculer plusieurs copies du même effet.
+
+### Configuration pratique
+
+| Usage | Configuration | Projet conseillé en mode Éco |
+| --- | --- | --- |
+| Installation / édition simple | Android 7+, 3 Go de RAM, processeur 64 bits | 2 à 3 pistes, effets légers |
+| Mixage minimum confortable | Android 9+, 4 Go de RAM, processeur 8 cœurs milieu de gamme | 4 à 6 pistes actives, 1 groupe, ambiance centralisée |
+| Recommandé | Android 11+, 6 Go de RAM ou plus | 8 à 12 pistes, 2 groupes, gel des pistes terminées |
+
+La RAM stocke surtout les fichiers audio ; les craquements viennent principalement du processeur audio, de la température, du mode économie de batterie et du nombre de traitements simultanés. Un casque filaire est recommandé pour le monitoring : le Bluetooth ajoute sa propre latence.
 
 ## Compilation
 

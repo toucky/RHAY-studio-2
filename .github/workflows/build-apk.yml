@@ -29,13 +29,16 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Verify project invariants
+        run: node scripts/verify-project.mjs
+
       - name: Build release APK
         run: gradle :app:assembleRelease --no-daemon --stacktrace
 
       - name: Upload unsigned APK
         uses: actions/upload-artifact@v4
         with:
-          name: Rhay-Studio-v5.10.5-unsigned
+          name: Rhay-Studio-v5.10.6-unsigned
           path: app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
           retention-days: 14
