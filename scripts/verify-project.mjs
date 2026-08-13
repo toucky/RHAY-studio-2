@@ -30,7 +30,23 @@ assert.match(html, /Activer les effets du rack mastering/);
 assert.match(html, /id="mLockFaders"/);
 assert.match(html, /application\/x-rhay-project/);
 assert.match(html, /function f0Track\(buf,fullLength\)/);
-assert.match(html, /octaveRatio<\.78\|\|octaveRatio>1\.28/);
+assert.match(html, /id="tnAnalyze"/);
+assert.match(html, /Analyse non destructive/);
+assert.doesNotMatch(html, /var tuned=tuneBuffer/);
+assert.match(html, /function sanitizePan\(p\)/);
+assert.match(html, /pan:sanitizePan\(t\.pan\)/);
+assert.match(html, /fx:false,voice:/);
+assert.match(html, /sw:\{eq:false,comp:false,sat:false,width:false,reverb:false,delay:false,rider:false,dynEq:false,tape:false,duck:false\}/);
+assert.match(html, /safe=pre\|\|b/);
+assert.match(html, /o\.sw\.width=false/);
+assert.match(html, /id="pjSave"[^>]*>💾 Enregistrer dans l’app/);
+assert.doesNotMatch(html, /id="pjSaveAs"/);
+const trackGraph = html.slice(html.indexOf('function buildTrackGraph('), html.indexOf('function computeAudible('));
+assert.doesNotMatch(trackGraph, /createChannelSplitter|createChannelMerger/);
+const masterGraph = html.slice(html.indexOf('function buildMasterProcessing('), html.indexOf('function scheduleClip('));
+assert.doesNotMatch(masterGraph, /createChannelSplitter|createChannelMerger/);
+const projectSave = html.slice(html.indexOf('function saveCurrentProjectRobust('), html.indexOf('function readSlice('));
+assert.doesNotMatch(projectSave, /writeProjectNative|writeHandleFully|showSaveFilePicker/);
 assert.doesNotMatch(html, /function exportOpus\(/);
 assert.doesNotMatch(html, /data-f="opus"/);
 
@@ -45,12 +61,12 @@ assert.ok(existsSync('app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml'));
 assert.ok(existsSync('app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml'));
 
 const gradle = readFileSync('app/build.gradle', 'utf8');
-assert.match(gradle, /versionCode 51007/);
-assert.match(gradle, /versionName '5\.10\.7'/);
+assert.match(gradle, /versionCode 51008/);
+assert.match(gradle, /versionName '5\.10\.8'/);
 assert.match(gradle, /applicationId 'mg\.appmada\.rhaystudio\.v5'/);
 
 const activity = readFileSync('app/src/main/java/mg/appmada/rhaystudio/MainActivity.java', 'utf8');
 assert.match(activity, /MediaStore\.Files\.getContentUri/);
 assert.match(activity, /safeMime\.startsWith\("audio\/"\)/);
 
-console.log('Rhay Studio 5.10.7: vérifications statiques réussies.');
+console.log('Rhay Studio 5.10.8: vérifications statiques réussies.');

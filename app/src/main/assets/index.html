@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="theme-color" content="#0c0f14">
 <title>Rhay Studio v5.10.3 ·  — v5.9.3 Sauvegarde native Downloads / Workflow Pro Android</title>
-<!-- Rhay Studio v5.10.7 : tuner protégé, racks sélectionnables, projets externes et Master séparé -->
+<!-- Rhay Studio v5.10.8 : stéréo exacte, tuner non destructif et projets internes fiables -->
 <style>
 :root{--bg:#0c0f14;--bar:#12161d;--panel:#161b23;--panel2:#1d2430;--line:#28303c;--txt:#e8edf3;--dim:#8792a3;--teal:#22e3c6;--cyan:#37b6ff;--amber:#ffb43e;--red:#ff525a;--green:#3ddc84;--purple:#a97bff;--trackH:154px;--headW:168px;--trackScale:1;}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
@@ -760,17 +760,14 @@ function makeTrack(type){
   var nm=isG?("Groupe "+(S.tracks.filter(function(x){return x.type==="groupe";}).length+1))
            :((isV?"Voix ":"Audio ")+(S.tracks.length+1));
   var t={id:++tid,name:nm,type:type,color:col,armed:false,mute:false,solo:false,vol:0.8,pan:0,out:"master",frozen:false,
-    color2:"Naturelle",profile:"Chant",fx:!isG,voice:"auto",voiceManual:false,
+    color2:"Naturelle",profile:"Chant",fx:false,voice:"auto",voiceManual:false,
     doses:{effet:((isV||isG)?.10:0),reverb:((isV||isG)?.35:0),delay:((isV||isG)?.06:0),eq:1,comp:1,noise:(isV?.58:0),rider:(isV?.72:(isG?.25:0)),dynEq:(isV?.68:(isG?.42:.45)),tape:(isV?.12:(isG?.16:.10)),duck:(type==="audio"?.55:0)},
-    mic:{on:isV,dose:1,model:"U87",autoGain:true,realtimeClean:true,inputType:"auto"},
+    mic:{on:false,dose:1,model:"U87",autoGain:true,realtimeClean:true,inputType:"auto"},
     tuner:{on:false,force:0,speed:0.6,key:0,scale:"chrom"},
     cleaned:false,mixAnalyzed:false,mixCustomized:false,mixNeedsReanalysis:false,
-    /* Tous les effets temps réel existent sur chaque piste et chaque groupe.
-       Un nouveau groupe démarre simplement avec son rack global désactivé :
-       l'utilisateur choisit explicitement où il veut traiter le signal. */
-    sw:(isG?{eq:false,comp:false,sat:false,width:false,reverb:false,delay:false,rider:false,dynEq:false,tape:false,duck:false}
-           :(isV?{eq:true,comp:true,sat:true,width:true,reverb:true,delay:true,rider:true,dynEq:true,tape:false,duck:false}
-                :{eq:true,comp:true,sat:true,width:true,reverb:true,delay:true,rider:false,dynEq:true,tape:false,duck:true})),
+    /* Aucun traitement ne démarre seul : la source, son centre et sa phase sont
+       toujours conservés tant que l'utilisateur n'active pas explicitement un effet. */
+    sw:{eq:false,comp:false,sat:false,width:false,reverb:false,delay:false,rider:false,dynEq:false,tape:false,duck:false},
     clips:[],_an:null,_pro:null,_f0:0,_gain:null,_panNode:null,_input:null,_liveAn:null,_meterEl:null};
   S.tracks.push(t);S.selTrack=t;invalidateMaster();renderHeads();renderLanes();renderMixer();return t;
 }
@@ -802,13 +799,13 @@ function fxSw(t){
   if(!t.sw)t.sw={};
   return t.sw;
 }
-var FX_RACK_KEYS=["eq","comp","sat","rider","dynEq","tape","duck","width","reverb","delay"];
+var FX_RACK_KEYS=["eq","comp","sat","rider","dynEq","tape","duck","reverb","delay"];
 function setFxRackSelection(t,on){
   FX_RACK_KEYS.forEach(function(k){fxSw(t)[k]=!!on;});if(on)t.fx=true;markMixCustomized(t);restartFxGraph();renderHeads();renderMixer();
 }
 function fxHas(t,k){var w=fxSw(t);return w[k]!==false;}
 function fxUse(t,k){return fxEnabled(t)&&fxHas(t,k);}
-function fxToneOn(t){return fxEnabled(t)&&(fxHas(t,"eq")||fxHas(t,"comp")||fxHas(t,"sat")||fxHas(t,"width")||fxHas(t,"rider")||fxHas(t,"dynEq")||fxHas(t,"tape")||fxHas(t,"duck"));}
+function fxToneOn(t){return fxEnabled(t)&&(fxHas(t,"eq")||fxHas(t,"comp")||fxHas(t,"sat")||fxHas(t,"rider")||fxHas(t,"dynEq")||fxHas(t,"tape")||fxHas(t,"duck"));}
 function fxTimeOn(t){return fxEnabled(t)&&(fxHas(t,"reverb")||fxHas(t,"delay"));}
 function setRoute(t,dest){
   if(S.recording){alert("Arrête l’enregistrement avant de changer le routage.");return;}
@@ -883,7 +880,7 @@ function renderHeads(){
         var k=(t.type==="groupe")?childrenOf(t).length:0;
         if(confirm("Supprimer la piste « "+t.name+" » et son audio ?"+(k?"\n"+k+" piste(s) repartiront vers le Master.":"")))deleteTrack(t);};
       if(a==="vol")el.oninput=function(){t.vol=+el.value/100;if(t._gain&&!t.mute)t._gain.gain.value=t.vol;invalidateMaster();renderMixer();};
-      if(a==="pan")el.oninput=function(){t.pan=+el.value/50;if(t._panNode)t._panNode.pan.value=t.pan;var pl=d.querySelector('[data-a="panlbl"]');if(pl)pl.textContent=panLabel(t.pan);invalidateMaster();renderMixer();};
+      if(a==="pan")el.oninput=function(){t.pan=sanitizePan(+el.value/50);if(t.pan===0)el.value=0;if(t._panNode)t._panNode.pan.value=t.pan;var pl=d.querySelector('[data-a="panlbl"]');if(pl)pl.textContent=panLabel(t.pan);invalidateMaster();renderMixer();};
     });
     var dg=d.querySelector('[data-a="drag"]');if(dg)bindTrackReorder(dg,t,d);
     host.appendChild(d);
@@ -974,7 +971,8 @@ function openRouting(t){
   if($("rtFreeze"))$("rtFreeze").onclick=function(){freezeTrack(t,$("rtFrzStatus"));};
   if($("rtUnfreeze"))$("rtUnfreeze").onclick=function(){unfreezeTrack(t);openRouting(t);};
 }
-function panLabel(p){if(Math.abs(p)<0.02)return "C";return (p<0?"G":"D")+Math.round(Math.abs(p)*100);}
+function sanitizePan(p){p=Math.max(-1,Math.min(1,isFinite(+p)?+p:0));return Math.abs(p)<=.04?0:p;}
+function panLabel(p){p=sanitizePan(p);if(p===0)return "C";return (p<0?"G":"D")+Math.round(Math.abs(p)*100);}
 
 /* ====== RULER + LANES ====== */
 function renderRuler(){
@@ -1125,7 +1123,7 @@ function renderMixer(){
       '<div class="db mono">'+dbTxt(t.vol)+'</div><div class="nm">'+t.name+'</div>';
     t._meterEl=s.querySelector(".smeter i");
     var f=s.querySelector(".fader");f.oninput=function(){t.vol=+f.value/100;if(t._gain&&!t.mute)t._gain.gain.value=t.vol;s.querySelector(".db").textContent=dbTxt(t.vol);invalidateMaster();renderHeads();};
-    var pan=s.querySelector(".pan input");pan.oninput=function(){t.pan=+pan.value/50;if(t._panNode)t._panNode.pan.value=t.pan;s.querySelector(".pan small").textContent=panLabel(t.pan);invalidateMaster();renderHeads();};
+    var pan=s.querySelector(".pan input");pan.oninput=function(){t.pan=sanitizePan(+pan.value/50);if(t.pan===0)pan.value=0;if(t._panNode)t._panNode.pan.value=t.pan;s.querySelector(".pan small").textContent=panLabel(t.pan);invalidateMaster();renderHeads();};
     s.querySelector(".fx").onclick=function(){if(fxCapable(t))openFX(t);};
     s.querySelector(".rt").onclick=function(){openRouting(t);};
     s.querySelectorAll(".ms [data-a]").forEach(function(el){var a=el.getAttribute("data-a");el.onclick=function(){if(a==="m")t.mute=!t.mute;else t.solo=!t.solo;invalidateMaster();renderMixer();renderHeads();};});
@@ -1313,7 +1311,7 @@ function buildTrackGraph(ac,t,srcOrNull,forceLite){
     var f0=voiceF0(t);
     var hpF=AP.hp||Math.max(60,Math.min(140,f0*0.62)),mudF=Math.max(190,Math.min(500,f0*2.2));
     var input=ac.createGain();
-    var onEq=fxHas(t,"eq"),onCo=fxHas(t,"comp"),onSat=fxHas(t,"sat"),onW=fxHas(t,"width"),onRider=fxHas(t,"rider"),onDyn=fxHas(t,"dynEq"),onTape=fxHas(t,"tape"),onDuck=fxHas(t,"duck");
+    var onEq=fxHas(t,"eq"),onCo=fxHas(t,"comp"),onSat=fxHas(t,"sat"),onRider=fxHas(t,"rider"),onDyn=fxHas(t,"dynEq"),onTape=fxHas(t,"tape"),onDuck=fxHas(t,"duck");
     var mk=ac.createGain();mk.gain.value=onCo?P.mk:1;
     /* Chaque bloc n'est CONSTRUIT que s'il est coché : un effet éteint
        n'alloue aucun noeud et ne coûte donc rien au processeur. */
@@ -1371,19 +1369,11 @@ function buildTrackGraph(ac,t,srcOrNull,forceLite){
     }
     node.connect(mk);
     var mix=ac.createGain();var dry=ac.createGain();dry.gain.value=1;
-    /* Largeur sans doublage : matrice Mid/Side instantanée, sans délai Haas,
-       oscillateur ni copie parallèle. Un signal mono reste strictement identique ;
-       un signal stéréo gagne seulement un peu de séparation latérale. */
-    var chDose=Math.max(0,Math.min(1.5,t.doses.effet||0));
+    /* Le signal direct reste inchangé entre le rack et le panoramique.
+       Aucun élargisseur, copie parallèle ou inversion de phase : cela protège
+       définitivement les prises mono contre le décalage du centre et le doublage. */
     var rvDose=Math.max(0,t.doses.reverb||0),dlDose=Math.max(0,t.doses.delay||0);
-    var wRv=0,wDl=0,widthOut=mk;
-    if(onW&&chDose>0.02&&P.chMix>0&&ac.createChannelSplitter&&ac.createChannelMerger){
-      var side=Math.min(.18,P.chMix*chDose*.55),splW=ac.createChannelSplitter(2),merW=ac.createChannelMerger(2);
-      var wl=ac.createGain(),wr=ac.createGain(),xl=ac.createGain(),xr=ac.createGain();wl.gain.value=1+side;wr.gain.value=1+side;xl.gain.value=-side;xr.gain.value=-side;
-      mk.connect(splW);splW.connect(wl,0);splW.connect(xl,0);splW.connect(wr,1);splW.connect(xr,1);
-      wl.connect(merW,0,0);xr.connect(merW,0,0);wr.connect(merW,0,1);xl.connect(merW,0,1);widthOut=merW;
-    }
-    widthOut.connect(dry);dry.connect(mix);
+    var wRv=0,wDl=0;mk.connect(dry);dry.connect(mix);
     if(fxHas(t,"reverb")&&rvDose>0.02&&P.rvMix>0){
       if(ECO)wRv=connectEcoReverb(ac,mk,mix,rvDose,P);
       else{var conv=ac.createConvolver();conv.buffer=makeIR(ac,P.rvSize,P.rvTone);var rvG=ac.createGain();rvG.gain.value=P.rvMix*rvDose;mk.connect(conv);conv.connect(rvG);rvG.connect(mix);wRv=P.rvMix*rvDose;}
@@ -1401,7 +1391,7 @@ function buildTrackGraph(ac,t,srcOrNull,forceLite){
     var __wet=1+wRv+wDl;
     var mixTrim=ac.createGain();mixTrim.gain.value=VOX_TRIM/Math.sqrt(__wet);mix.connect(mixTrim);mixTrim.connect(g);
   } else { if(srcOrNull)srcOrNull.connect(g);t._input=g; }
-  if(pan){pan.pan.value=t.pan;g.connect(pan);head=pan;if(ac===ctx)t._panNode=pan;}
+  if(pan){t.pan=sanitizePan(t.pan);pan.pan.value=t.pan;g.connect(pan);head=pan;if(ac===ctx)t._panNode=pan;}
   return head;
 }
 /* Mute/solo en tenant compte des groupes : soloer une piste garde son groupe audible,
@@ -1579,7 +1569,7 @@ function buildMasterProcessing(ac){
   n=mc;if(S.mastering.maximize){var md=Math.max(0,Math.min(1,S.mastering.maximizeDose==null ? .7 : S.mastering.maximizeDose)),loud=ac.createDynamicsCompressor();loud.threshold.value=-9-md*7;loud.ratio.value=2.4+md*2.6;loud.attack.value=.004;loud.release.value=.11;loud.knee.value=4;n.connect(loud);var lmk=ac.createGain();lmk.gain.value=1.04+md*.16;loud.connect(lmk);n=lmk;}
   var harm=ac.createWaveShaper();harm.curve=tapeCurve(.035);harm.oversample=LITE?"none":"4x";n.connect(harm);
   var softAir=ac.createBiquadFilter();softAir.type="highshelf";softAir.frequency.value=14500;softAir.gain.value=-.35;harm.connect(softAir);n=softAir;
-  if(!LITE&&ac.createChannelSplitter&&ac.createChannelMerger){var spl=ac.createChannelSplitter(2),mer=ac.createChannelMerger(2),ld=ac.createGain(),rd=ac.createGain(),lc=ac.createGain(),rc=ac.createGain();ld.gain.value=1.035;rd.gain.value=1.035;lc.gain.value=-.035;rc.gain.value=-.035;n.connect(spl);spl.connect(ld,0);spl.connect(lc,0);spl.connect(rd,1);spl.connect(rc,1);ld.connect(mer,0,0);rc.connect(mer,0,0);rd.connect(mer,0,1);lc.connect(mer,0,1);n=mer;}
+  /* Le Master ne modifie jamais l'image stéréo : gauche, centre et droite restent exacts. */
   var mm=ac.createGain();mm.gain.value=1.035;n.connect(mm);n=mm;
   return {input:input,output:n};
 }
@@ -2147,48 +2137,30 @@ async function writeHandleFully(handle,blob,onProgress){
 }
 function saveCurrentProjectRobust(name,onStatus,forceSaveAs,folderChoice){
   if(projectIOBusy)return;projectIOBusy=true;S.projectName=cleanProjectName(name||S.projectName);syncProjectChip();var file=S.projectName+".rhayproj";
-  var folder=projectFolderClean(folderChoice||S.projectFolder||"Rhay Studio/Projets");S.projectFolder=folder;
   function st(p,m){if(onStatus)onStatus(p,m);}
   (async function(){
-    var handle=currentProjectHandle,externalOk=false,externalErr=null,externalWhere="";
     try{
-      /* Dans WebView Android showSaveFilePicker est souvent absent. Le pont natif est donc le chemin principal sur APK. */
-      if(forceSaveAs&&filePickerSupported()){
-        st(1,"Choisis le dossier et le nom dans le sélecteur système…");
-        try{handle=await requestProjectSaveHandle(file);}catch(e){if(e&&e.name==="AbortError"){projectIOBusy=false;st(0,"Enregistrement annulé. La copie interne existante n'a pas été modifiée.");return;}else throw e;}
-      }
       st(3,"Préparation du projet complet…");
       var blob=await buildProjectBlob(st);
-      st(72,"Sauvegarde interne de sécurité · "+fmtMB(blob.size)+"…");
-      await saveProjectInternal(S.projectName,blob,handle||null);
-
-      if(handle){
-        try{await writeHandleFully(handle,blob,st);currentProjectHandle=handle;externalOk=true;externalWhere="Emplacement choisi dans le sélecteur système";}
-        catch(we){externalErr=we;currentProjectHandle=null;}
-      }else if(nativeProjectSaveSupported()){
-        try{var nr=await writeProjectNative(blob,file,folder,st);externalOk=true;externalWhere=nr.path;}
-        catch(ne){externalErr=ne;}
-      }
-
-      S.projectFileName=file;LS.set("rhay_last_project_name",S.projectName);LS.set("rhay_last_project_folder",folder);projectIOBusy=false;
-      if(externalOk)st(100,"✅ Projet enregistré et vérifié.\n📁 "+externalWhere+"\n🛡 Copie interne de sécurité également mise à jour.");
-      else if(externalErr)st(100,"✅ Copie interne enregistrée avec tous les audios.\n⚠️ La copie externe n’a pas pu être écrite : "+((externalErr&&externalErr.message)||externalErr.name||"erreur")+".\nLa copie interne reste disponible dans « Projets sauvegardés ».");
-      else st(100,"✅ Projet sauvegardé dans Rhay Studio.\n🛡 Tous les audios sont inclus dans la copie interne.\nAucun accès natif au stockage externe n’est disponible sur cette installation.");
+      st(72,"Sauvegarde interne · "+fmtMB(blob.size)+"…");
+      await saveProjectInternal(S.projectName,blob,null);
+      currentProjectHandle=null;S.projectFileName=file;LS.set("rhay_last_project_name",S.projectName);projectIOBusy=false;
+      st(100,"✅ Projet sauvegardé dans Rhay Studio.\nTous les audios et réglages sont inclus. Ouvre-le depuis « Projets sauvegardés ».");
     }catch(e){projectIOBusy=false;st(-1,"❌ La sauvegarde a échoué : "+((e&&e.message)||((e&&e.name)||"erreur inconnue"))+". Aucun faux message de réussite n’est affiché.");}
   })();
 }
 function readSlice(file,a,b){var bl=file.slice(a,b);if(bl.arrayBuffer)return bl.arrayBuffer();return blobArrayBuffer(bl);}
 function decodeProjectBuffer(file,start,len){return readSlice(file,start,start+len).then(function(ab){return new Promise(function(resolve,reject){var copy=ab.slice(0);try{var r=actx().decodeAudioData(copy,function(b){resolve(b);},function(e){reject(e||new Error("decode"));});if(r&&r.then)r.then(resolve).catch(reject);}catch(e){reject(e);}});});}
-function projectClipFromJSON(c,bufs){var b=bufs[c.buffer],src=(c.sourceOriginal==null?b:bufs[c.sourceOriginal])||b;return {id:+c.id||++cid,buffer:b,_sourceOriginal:src,_orig:c.orig==null?null:bufs[c.orig],_noiseSource:c.noiseSource==null?null:bufs[c.noiseSource],_preTune:c.preTune==null?null:bufs[c.preTune],start:+c.start||0,offset:+c.offset||0,duration:+c.duration||((b&&b.duration)||0),fadeIn:+c.fadeIn||0,fadeOut:+c.fadeOut||0,name:c.name||"clip"};}
+function projectClipFromJSON(c,bufs){var b=bufs[c.buffer],pre=c.preTune==null?null:bufs[c.preTune],safe=pre||b,src=(c.sourceOriginal==null?safe:bufs[c.sourceOriginal])||safe;return {id:+c.id||++cid,buffer:safe,_sourceOriginal:src,_orig:c.orig==null?null:bufs[c.orig],_noiseSource:c.noiseSource==null?null:bufs[c.noiseSource],_preTune:null,start:+c.start||0,offset:+c.offset||0,duration:+c.duration||((safe&&safe.duration)||0),fadeIn:+c.fadeIn||0,fadeOut:+c.fadeOut||0,name:c.name||"clip"};}
 function projectTrackFromJSON(t,bufs){
   var isG=t.type==="groupe",isV=t.type==="voix";
-  var o={id:+t.id||++tid,name:t.name||"Piste",type:t.type||"audio",color:t.color||autoTrackColor(t.type),armed:false,mute:!!t.mute,solo:!!t.solo,vol:isFinite(+t.vol)?+t.vol:.8,pan:isFinite(+t.pan)?+t.pan:0,out:t.out==null?"master":t.out,frozen:!!t.frozen,
+  var o={id:+t.id||++tid,name:t.name||"Piste",type:t.type||"audio",color:t.color||autoTrackColor(t.type),armed:false,mute:!!t.mute,solo:!!t.solo,vol:isFinite(+t.vol)?+t.vol:.8,pan:sanitizePan(t.pan),out:t.out==null?"master":t.out,frozen:!!t.frozen,
     color2:t.color2||"Naturelle",profile:t.profile||"Chant",fx:t.fx!==false,voice:t.voice||"auto",voiceManual:!!t.voiceManual,
     doses:t.doses||{effet:isV?.10:0,reverb:isV?.35:0,delay:isV?.06:0,eq:1,comp:1,noise:isV?.58:0,rider:isV?.72:0,dynEq:.45,tape:.1,duck:t.type==="audio"?.55:0},
-    mic:t.mic||{on:isV,dose:1,model:"U87",autoGain:true,realtimeClean:true,inputType:"auto"},tuner:t.tuner||{on:false,force:0,speed:.6,key:0,scale:"chrom"},sw:t.sw||{},
+    mic:t.mic||{on:false,dose:1,model:"U87",autoGain:true,realtimeClean:true,inputType:"auto"},tuner:{on:false,force:0,speed:.6,key:0,scale:"chrom"},sw:t.sw||{},
     cleaned:!!t.cleaned,mixAnalyzed:!!t.mixAnalyzed,mixCustomized:!!t.mixCustomized,mixNeedsReanalysis:!!t.mixNeedsReanalysis,
     clips:(t.clips||[]).map(function(c){return projectClipFromJSON(c,bufs);}),_an:null,_pro:null,_f0:0,_gain:null,_panNode:null,_input:null,_liveAn:null,_meterEl:null};
-  if(t.frozenState)o._frozenState={fx:t.frozenState.fx!==false,clips:(t.frozenState.clips||[]).map(function(c){return projectClipFromJSON(c,bufs);})};return o;
+  o.sw.width=false;if(t.frozenState)o._frozenState={fx:t.frozenState.fx!==false,clips:(t.frozenState.clips||[]).map(function(c){return projectClipFromJSON(c,bufs);})};return o;
 }
 function applyProjectManifest(man,bufs,fileName){
   var st=man.state||{};if(S.playing)stopTransport(false);stopLiveRecViz();editUndo=[];S.tracks=(man.tracks||[]).map(function(t){return projectTrackFromJSON(t,bufs);});
@@ -2219,27 +2191,19 @@ function renderInternalProjects(host,status){
 }
 function openProjectManager(){
   var sh=$("sheet"),lastName=cleanProjectName(S.projectName||LS.get("rhay_last_project_name")||"Nouveau projet"),est=projectBytesEstimate();
-  var lastFolder=projectFolderClean(S.projectFolder||LS.get("rhay_last_project_folder")||"Rhay Studio/Projets");sh.classList.remove("scroll-safe");
-  sh.innerHTML='<div class="close" id="pjClose">✕</div><h3>💾 Projets Rhay Studio</h3><div class="cap">Deux sauvegardes : une copie interne de sécurité + un vrai fichier .rhayproj dans le dossier choisi.</div>'+ 
+  sh.classList.remove("scroll-safe");
+  sh.innerHTML='<div class="close" id="pjClose">✕</div><h3>💾 Projets Rhay Studio</h3><div class="cap">Sauvegarde fiable dans le stockage privé de Rhay Studio. Aucun export externe automatique ne peut provoquer d’erreur MIME.</div>'+ 
     '<div class="project-card"><div class="pname">Nom du projet</div><input class="txt" id="pjName" value="'+escAttr(lastName)+'">'+
-    '<div class="pname" style="margin-top:10px">Dossier du fichier .rhayproj</div><input class="txt" id="pjFolder" value="'+escAttr(lastFolder)+'" placeholder="Rhay Studio/Projets">'+
-    '<div class="row" style="margin-top:7px"><button class="mini" data-pjf="Rhay Studio/Projets">Projets</button><button class="mini" data-pjf="Rhay Studio/Chant">Chant</button><button class="mini" data-pjf="Rhay Studio/Podcast">Podcast</button></div>'+ 
-    '<div class="project-size">Emplacement externe : <b id="pjPath">'+escAttr(nativeProjectPath(lastFolder,lastName+".rhayproj"))+'</b></div>'+ 
-    '<div class="project-size">Taille estimée : ≈ '+fmtMB(est)+'</div><div class="project-size" id="pjStorageMode">'+(nativeProjectSaveSupported()?'✅ Écriture Android native disponible.':(filePickerSupported()?'✅ Sélecteur système disponible.':'ℹ️ Seule la sauvegarde interne est disponible.'))+'</div></div>'+ 
-    '<div class="row"><button class="mini acc" id="pjSave" style="flex:2">💾 Enregistrer</button><button class="mini" id="pjSaveAs" style="flex:2">📁 Enregistrer sous…</button></div>'+ 
+    '<div class="project-size">Taille estimée : ≈ '+fmtMB(est)+'</div><div class="project-size" id="pjStorageMode">✅ Sauvegarde interne activée.</div></div>'+ 
+    '<div class="row"><button class="mini acc" id="pjSave" style="width:100%">💾 Enregistrer dans l’app</button></div>'+ 
     '<div class="row"><button class="mini" id="pjOpen" style="flex:2">📂 Ouvrir un fichier</button><button class="mini" id="pjRefresh" style="flex:1">↻ Projets</button></div>'+ 
-    '<div class="project-progress"><i id="pjBar"></i></div><div class="status" id="pjStatus">Prêt. « Enregistrer » utilise le dossier indiqué ci-dessus. « Enregistrer sous… » permet de modifier ce dossier avant l’écriture.</div><div id="pjInternal"></div>'+ 
-    '<div class="hint">La copie interne n’est pas un dossier visible dans le gestionnaire de fichiers : elle est conservée dans le stockage privé de Rhay Studio. Le fichier externe est créé dans Music/'+escAttr(lastFolder)+'. Le .rhayproj contient également les audios enregistrés/importés.</div>';
+    '<div class="project-progress"><i id="pjBar"></i></div><div class="status" id="pjStatus">Prêt. Tous les audios et réglages seront conservés dans l’app.</div><div id="pjInternal"></div>'+ 
+    '<div class="hint">Les projets sont privés à Rhay Studio et restent disponibles ci-dessus dans « Projets sauvegardés ». « Ouvrir un fichier » sert uniquement à importer un ancien .rhayproj.</div>';
   function status(p,m){var st=$("pjStatus"),bar=$("pjBar");if(bar&&p>=0)bar.style.width=Math.max(0,Math.min(100,p))+"%";if(st){st.className="status "+(p<0?"err":(p>=100?"ok":""));st.textContent=m;}if(p>=100&&$("pjName"))$("pjName").value=S.projectName;if(p>=100)renderInternalProjects($("pjInternal"),status);}
-  function folderNow(){return projectFolderClean($("pjFolder").value||"Rhay Studio/Projets");}
-  function syncPath(){var n=cleanProjectName($("pjName").value||"Nouveau projet")+".rhayproj",f=folderNow();$("pjPath").textContent=nativeProjectPath(f,n);}
   $("pjClose").onclick=function(){$("ov").classList.remove("on");};
-  $("pjName").oninput=syncPath;$("pjFolder").oninput=syncPath;
-  sh.querySelectorAll("[data-pjf]").forEach(function(b){b.onclick=function(){$("pjFolder").value=b.getAttribute("data-pjf");syncPath();};});
-  $("pjSave").onclick=function(){saveCurrentProjectRobust($("pjName").value,status,false,folderNow());};
-  $("pjSaveAs").onclick=function(){currentProjectHandle=null;/* sur APK le dossier saisi est le choix de destination */saveCurrentProjectRobust($("pjName").value,status,true,folderNow());};
+  $("pjSave").onclick=function(){saveCurrentProjectRobust($("pjName").value,status,false);};
   $("pjOpen").onclick=function(){chooseProjectFile(status);};$("pjRefresh").onclick=function(){renderInternalProjects($("pjInternal"),status);};
-  renderInternalProjects($("pjInternal"),status);syncPath();$("ov").classList.add("on");
+  renderInternalProjects($("pjInternal"),status);$("ov").classList.add("on");
 }
 if($("projectBtn"))$("projectBtn").onclick=function(){if(S.recording){alert("Arrête l’enregistrement avant de sauvegarder le projet.");return;}openProjectManager();};
 if($("projectChip"))$("projectChip").onclick=function(){openProjectManager();};
@@ -2403,15 +2367,15 @@ function applyAdaptiveGroupSettings(g,A,M){
   if(g.mic){g.mic.autoGain=true;g.mic.realtimeClean=true;}
 }
 function groupDuplicateFx(g){
-  var kids=childrenOf(g).filter(function(t){return hasPotentialAudio(t);}),keys=["eq","comp","sat","rider","dynEq","tape","duck","width","reverb","delay"],dups=[];
+  var kids=childrenOf(g).filter(function(t){return hasPotentialAudio(t);}),keys=["eq","comp","sat","rider","dynEq","tape","duck","reverb","delay"],dups=[];
   keys.forEach(function(k){var n=kids.filter(function(t){return fxEnabled(t)&&fxHas(t,k);}).length;if(fxEnabled(g)&&fxHas(g,k)&&n)dups.push({key:k,count:n});});
   return dups;
 }
 function centralizeGroupAmbience(g){
   /* Seuls les effets qui supportent naturellement un traitement de bus sont centralisés.
      EQ correctif, rider et compression restent propres à chaque piste sauf choix manuel. */
-  var kids=childrenOf(g).filter(function(t){return hasPotentialAudio(t);}),map={width:"effet",reverb:"reverb",delay:"delay",tape:"tape"},moved=[];
-  ["tape","width","reverb","delay"].forEach(function(k){
+  var kids=childrenOf(g).filter(function(t){return hasPotentialAudio(t);}),map={reverb:"reverb",delay:"delay",tape:"tape"},moved=[];
+  ["tape","reverb","delay"].forEach(function(k){
     var src=kids.filter(function(t){return fxEnabled(t)&&fxHas(t,k);});if(src.length<2)return;
     var dk=map[k],sum=0,n=0;src.forEach(function(t){sum+=(t.doses&&t.doses[dk]!=null)?t.doses[dk]:0;n++;});
     g.fx=true;fxSw(g)[k]=true;if(n)g.doses[dk]=sum/n;src.forEach(function(t){fxSw(t)[k]=false;});moved.push(k);
@@ -2419,7 +2383,7 @@ function centralizeGroupAmbience(g){
   return moved;
 }
 function shareableGroupDuplicates(g){
-  var kids=childrenOf(g).filter(function(t){return hasPotentialAudio(t);}),keys=["tape","width","reverb","delay"],n=0;
+  var kids=childrenOf(g).filter(function(t){return hasPotentialAudio(t);}),keys=["tape","reverb","delay"],n=0;
   keys.forEach(function(k){var c=kids.filter(function(t){return fxEnabled(t)&&fxHas(t,k);}).length;if(c>=2)n++;});return n;
 }
 
@@ -2559,7 +2523,7 @@ function fxPlacementPanel(t,g){
   if(!g)return "";
   var rows=[
     ["EQ","eq"],["Compression","comp"],["Vocal / Bus Rider","rider"],["EQ dynamique","dynEq"],["Tape Machine","tape"],["Ducking vocal","duck"],["Saturation / chaleur","sat"],
-    ["Largeur","width"],["Réverbe","reverb"],["Delay","delay"]
+    ["Réverbe","reverb"],["Delay","delay"]
   ];
   function row(label,key){
     var a=fxHas(t,key),b=fxHas(g,key);
@@ -2662,11 +2626,11 @@ function openFX(t){
       knobSw("EQ (correction du timbre)","fxEq",Math.round(t.doses.eq*100),"eq",fxHas(t,"eq"))+
       knobSw("Compression","fxComp",Math.round(t.doses.comp*100),"comp",fxHas(t,"comp"))+
       knobSw("Saturation / chaleur","fxSat",Math.round((t.doses.sat==null?1:t.doses.sat)*100),"sat",fxHas(t,"sat"))+
-      knobSw("Largeur douce (sans doublage)","fxEffet",Math.round(t.doses.effet*100),"width",fxHas(t,"width"))+'</div>'+
+      '<div class="analysis-note">Image stéréo protégée : aucun élargisseur artificiel ne déplace le centre ou ne copie la voix.</div></div>'+ 
     '<div class="fx-step'+LKF+'"><div class="fx-step-title"><b>3c</b> Réverbe et delay</div>'+
       (isGrp?'<div class="cap">Sur un groupe, ils sont partagés par toutes les pistes qui y sont envoyées.</div>'+
         '<div class="analysis-note" id="fxCpuNote">⚡ En mode Éco, l’aperçu utilise une réverbe mobile et moins de suréchantillonnage, avec compensation du retard des groupes. L’export 48 kHz conserve toujours la chaîne HQ complète. '+(shareableGroupDuplicates(t)?'<b>'+shareableGroupDuplicates(t)+' effet(s) commun(s) peuvent être déplacés sur le groupe.</b>':'Aucun effet partagé à centraliser.')+'</div>'+
-        '<button class="mini" id="fxCentralize" style="width:100%;margin-bottom:7px">⚡ Centraliser Tape / largeur / réverbe / delay</button>':
+        '<button class="mini" id="fxCentralize" style="width:100%;margin-bottom:7px">⚡ Centraliser Tape / réverbe / delay</button>':
         (grouped?'<div class="cap">Le groupe '+(gDest?gDest.name:"")+' en a aussi : décoche ici si tu ne veux pas les cumuler.</div>':''))+
       knobSw("Reverb","fxRev",Math.round(t.doses.reverb*100),"reverb",fxHas(t,"reverb"))+
       knobSw("Delay","fxDel",Math.round(t.doses.delay*100),"delay",fxHas(t,"delay"))+'</div>'+
@@ -2674,13 +2638,8 @@ function openFX(t){
       '<div class="cap">'+(isGrp?'Denoise et tuner sont liés aux clips sources : applique-les sur les pistes avant le groupe.':'Traitements appliqués à l’audio de la piste : ils restent actifs même dans un groupe.')+'</div>'+
       knob("Réduction bruit / bleed","fxNoise",Math.round(t.doses.noise*100))+
       '<div class="status" id="fxNoiseStatus">Denoise spectral adaptatif avec gate expander intégré.</div>'+
-      knob("Tuner (justesse)","fxTune",Math.round(t.tuner.force*100))+
-      '<div style="display:flex;gap:6px;margin:-4px 0 4px"><select id="tnKey" style="flex:1;padding:6px;font-size:12px">'+keys+'</select>'+
-        '<select id="tnScale" style="flex:1;padding:6px;font-size:12px"><option value="chrom"'+(t.tuner.scale==="chrom"?" selected":"")+'>Chromatique</option>'+
-        '<option value="maj"'+(t.tuner.scale==="maj"?" selected":"")+'>Majeur</option>'+
-        '<option value="min"'+(t.tuner.scale==="min"?" selected":"")+'>Mineur</option>'+
-        '<option value="rob"'+(t.tuner.scale==="rob"?" selected":"")+'>Robot (dur)</option></select></div>'+
-      '<div class="status" id="tnStatus" style="margin:-2px 0 6px"></div>'+'</div>'+
+      '<button class="mini" id="tnAnalyze" style="width:100%;margin-bottom:6px">🎼 Vérifier la justesse</button>'+ 
+      '<div class="status" id="tnStatus" style="margin:-2px 0 6px">Analyse non destructive : le tuner mesure la note mais ne transforme jamais la voix.</div>'+'</div>'+ 
     '<div class="fx-step'+LKM+'"><div class="fx-step-title"><b>4</b> Micro Pro Studio</div>'+
       '<div style="display:flex;align-items:center;gap:8px"><div class="cap" style="margin:0">Préampli, gain automatique et couleur du microphone.</div>'+
         '<label style="margin-left:auto;font-size:12px;display:flex;align-items:center;gap:6px"><input type="checkbox" id="micOn" '+((t.mic&&t.mic.on)?"checked":"")+'> Activer</label></div>'+
@@ -2699,7 +2658,7 @@ function openFX(t){
   if($("fxCentralize"))$("fxCentralize").onclick=function(){
     var moved=centralizeGroupAmbience(t),st=$("fxStatus");
     if(moved.length){markMixCustomized(t);restartFxGraph();renderHeads();renderMixer();if(st){st.className="status ok";st.textContent="✅ Effets partagés centralisés sur le groupe : "+moved.join(", ")+". Les copies sur les pistes ont été désactivées.";}var y=sh.scrollTop;setTimeout(function(){openFX(t);var ns=$("sheet");if(ns)ns.scrollTop=y;},30);}
-    else if(st){st.className="status";st.textContent="Rien à centraliser : il faut au moins 2 pistes utilisant le même Tape, largeur, réverbe ou delay.";}
+    else if(st){st.className="status";st.textContent="Rien à centraliser : il faut au moins 2 pistes utilisant le même Tape, réverbe ou delay.";}
   };
   if($("fxUnfrz"))$("fxUnfrz").onclick=function(){unfreezeTrack(t);openFX(t);};
   $("fxOn").onchange=function(){if(frozen){$("fxOn").checked=false;return;}t.fx=$("fxOn").checked;markMixCustomized(t);restartFxGraph();renderHeads();renderMixer();};
@@ -2713,11 +2672,10 @@ function openFX(t){
   bindK("fxDynEq",function(v){t.doses.dynEq=v/100;markMixCustomized(t);},t,"dynEq");
   bindK("fxTape",function(v){t.doses.tape=v/100;markMixCustomized(t);},t,"tape");
   bindK("fxDuck",function(v){t.doses.duck=v/100;markMixCustomized(t);},t,"duck");
-  ["fxEq","fxComp","fxSat","fxRider","fxDynEq","fxTape","fxDuck","fxEffet","fxRev","fxDel"].forEach(function(id,i){
-    bindSw(t,id,["eq","comp","sat","rider","dynEq","tape","duck","width","reverb","delay"][i]);
+  ["fxEq","fxComp","fxSat","fxRider","fxDynEq","fxTape","fxDuck","fxRev","fxDel"].forEach(function(id,i){
+    bindSw(t,id,["eq","comp","sat","rider","dynEq","tape","duck","reverb","delay"][i]);
   });
   var ns=$("fxNoise");if(ns){ns.oninput=function(){t.doses.noise=+ns.value/100;$("fxNoisev").textContent=ns.value+"%";markMixCustomized(t);};ns.onchange=function(){applyNoiseDose(t,$("fxNoiseStatus"));};}
-  bindK("fxEffet",function(v){t.doses.effet=v/100;markMixCustomized(t);},t,"width");
   bindK("fxRev",function(v){t.doses.reverb=v/100;markMixCustomized(t);},t,"reverb");
   bindK("fxDel",function(v){t.doses.delay=v/100;markMixCustomized(t);},t,"delay");
   $("fxClose").onclick=function(){sh.classList.remove("scroll-safe");$("ov").classList.remove("on");};
@@ -2732,30 +2690,21 @@ function openFX(t){
       renderHeads();renderMixer();
     }).catch(function(){t._mixBusy=false;var b=$("fxAnalyze");if(b){b.disabled=false;b.textContent="✨ Analyser et mixer";}st.className="status err";st.textContent=isGrp?"Analyse du bus impossible.":"Analyse et mix impossibles.";});};
   $("fxPreview").onclick=function(){if(S.recording){var s=$("fxStatus");if(s){s.className="status err";s.textContent="Arrête l’enregistrement avant l’écoute de prévisualisation.";}return;}if(S.playing)stopTransport(false);S.posAtStart=t.clips[0]?t.clips[0].start:0;startTransport();};
-  function applyTuner(){
-    var st=$("tnStatus");if(!st)return;
-    if(!t.clips.length){st.className="status";st.textContent="";return;}
-    if(t.tuner.force<=0.02){
-      var n0=0;t.clips.forEach(function(c){if(c._preTune){c.buffer=c._preTune;c._preTune=null;n0++;}});
-      t.tuner.on=false;if(n0){markMixCustomized(t);renderLanes();}
-      st.className="status";st.textContent="Tuner désactivé — justesse d'origine.";return;
-    }
-    st.className="status";st.textContent="Correction de la justesse…";
+  $("tnAnalyze").onclick=function(){
+    var st=$("tnStatus");if(!t.clips.length){st.className="status err";st.textContent="Aucun audio sur cette piste.";return;}
+    /* Une ancienne correction PSOLA est retirée avant toute mesure. Le tuner est
+       volontairement non destructif : aucune mélodie ni octave ne peut être générée. */
+    t.clips.forEach(function(c){if(c._preTune){c.buffer=c._preTune;c._preTune=null;}});t.tuner.on=false;t.tuner.force=0;
+    var c=t.clips.slice().sort(function(a,b){return b.duration-a.duration;})[0],src=c.buffer;
+    st.className="status";st.textContent="Analyse stable de la hauteur…";
     setTimeout(function(){try{
-      var ac=bufCtx(),nb=0,protectedCount=0,hard=(t.tuner.scale==="rob");
-      t.clips.forEach(function(c){if(!c._preTune)c._preTune=c.buffer;
-        var tuned=tuneBuffer(ac,c._preTune,{force:t.tuner.force,speed:hard?1:t.tuner.speed,key:t.tuner.key,scale:hard?"chrom":t.tuner.scale});
-        if(tuned===c._preTune)protectedCount++;c.buffer=tuned;nb++;});
-      t.tuner.on=protectedCount<nb;markMixCustomized(t);renderLanes();
-      if(protectedCount===nb){st.className="status";st.textContent="Tuner non appliqué : hauteur trop instable ou risque d’erreur d’octave. La voix originale est conservée.";}
-      else{st.className="status ok";st.textContent="✅ Justesse corrigée à "+Math.round(t.tuner.force*100)+"%"+(t._f0?" (voix ≈ "+Math.round(t._f0)+" Hz)":"")+(protectedCount?" · "+protectedCount+" clip(s) protégés contre une erreur d’octave":"")+".";}
-    }catch(e){st.className="status err";st.textContent="Correction impossible sur ce clip.";}},50);
-  }
-  $("tnKey").onchange=function(){t.tuner.key=+$("tnKey").value;applyTuner();};
-  $("tnScale").onchange=function(){t.tuner.scale=$("tnScale").value;applyTuner();};
-  var tuneSl=$("fxTune");
-  if(tuneSl){tuneSl.oninput=function(){t.tuner.force=+tuneSl.value/100;$("fxTunev").textContent=tuneSl.value+"%";};
-    tuneSl.onchange=function(){t.tuner.force=+tuneSl.value/100;applyTuner();};}
+      var hz=medianF0(f0Track(src,true));
+      if(!(hz>0)){st.className="status";st.textContent="Aucune hauteur vocale assez stable détectée. La voix reste inchangée.";return;}
+      var midi=69+12*Math.log(hz/440)/Math.LN2,note=Math.round(midi),cents=Math.round((midi-note)*100),name=NOTES[((note%12)+12)%12]+(Math.floor(note/12)-1);
+      t._f0=hz;st.className="status ok";st.textContent="✅ Note dominante : "+name+" · "+Math.round(hz)+" Hz · "+(cents>=0?"+":"")+cents+" cents. Analyse uniquement, voix originale conservée.";
+      renderLanes();renderHeads();
+    }catch(e){st.className="status err";st.textContent="Analyse de justesse impossible sur ce clip. La voix reste inchangée.";}},30);
+  };
   $("micOn").onchange=function(){t.mic.on=$("micOn").checked;if(t.mic.on)t.fx=true;markMixCustomized(t);restartFxGraph();renderHeads();renderMixer();};
   $("micModel").onchange=function(){t.mic.model=$("micModel").value;t.mic.on=true;t.fx=true;markMixCustomized(t);updateProIndicators(t._pro,t);restartFxGraph();renderHeads();renderMixer();};
   $("micAutoGain").onchange=function(){t.mic.autoGain=$("micAutoGain").checked;markMixCustomized(t);restartFxGraph();};
@@ -3118,7 +3067,7 @@ function masterDiagnostics(m){
   else a.push({ok:true,t:"Headroom prémaster correct : "+tp.toFixed(1)+" dBTP."});
   if(crest<6)a.push({bad:true,t:"Dynamique très comprimée avant Master ("+crest.toFixed(1)+" dB de crest). Vérifie la compression sur les pistes/groupes."});
   else if(crest>18)a.push({bad:false,t:"Mix très dynamique ("+crest.toFixed(1)+" dB de crest). Le Master devra contrôler davantage les crêtes."});
-  if(corr<0)a.push({bad:true,t:"Corrélation stéréo négative ("+corr.toFixed(2)+") : risque de disparition en mono. Vérifie largeur, Haas et effets de groupe."});
+  if(corr<0)a.push({bad:true,t:"Corrélation stéréo négative ("+corr.toFixed(2)+") : risque de disparition en mono. Vérifie la source et les effets de groupe."});
   else if(corr<.2)a.push({bad:false,t:"Stéréo très large (corrélation "+corr.toFixed(2)+"). Contrôle l’écoute mono avant export."});
   if(dc>.005)a.push({bad:true,t:"Décalage DC détecté. Le coupe-bas du Master l’atténue, mais la source fautive devrait être corrigée."});
   return a;
@@ -3147,7 +3096,7 @@ function renderMasterView(){
     '<div style="display:flex;align-items:center;gap:10px;margin-bottom:6px"><h3 style="margin:0;font-size:17px">🎛 Mastering</h3>'+
     '<label style="margin-left:auto;font-size:13px;font-weight:700;display:flex;align-items:center;gap:6px"><input type="checkbox" id="mOn" '+(M.on?"checked":"")+'> Activer les effets du rack mastering</label></div>'+
     '<div class="cap" style="color:var(--dim);font-size:11px;margin-bottom:8px">Le Master reçoit la somme déjà mixée : pistes, groupes, volumes, panoramiques et effets. Le mastering travaille uniquement ici, puis le fader Master agit en dernier sur la sortie.</div>'+
-    '<div class="chain"><span>Mix complet</span><span>Analyse prémaster</span><span>Coupe-bas 27 Hz</span><span>Glue</span><span>EQ 6 bandes</span><span>Compression</span><span>Harmoniques</span><span>Largeur</span><span>Maximiseur</span><span>Gain cible</span><span>Fader Master</span><span>Sécurité -1 dBTP</span></div>'+
+    '<div class="chain"><span>Mix complet</span><span>Analyse prémaster</span><span>Coupe-bas 27 Hz</span><span>Glue</span><span>EQ 6 bandes</span><span>Compression</span><span>Harmoniques</span><span>Stéréo intacte</span><span>Maximiseur</span><span>Gain cible</span><span>Fader Master</span><span>Sécurité -1 dBTP</span></div>'+ 
     '<div class="fx-step"><div class="fx-step-title"><b>1</b> Direction du Master</div>'+
       '<div style="font-size:12px;color:var(--dim);margin-bottom:4px">Genre cible</div><select id="mGenre">'+genres+'</select>'+
       '<div style="font-size:12px;color:var(--dim);margin:12px 0 6px">Couleur de sortie</div><div class="chips">'+colors+'</div>'+

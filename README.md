@@ -1,6 +1,6 @@
 # Rhay Studio Android
 
-Application Android native contenant Rhay Studio 5.10.7.
+Application Android native contenant Rhay Studio 5.10.8.
 
 ## Correctifs inclus
 
@@ -9,10 +9,10 @@ Application Android native contenant Rhay Studio 5.10.7.
 - sélecteur de fichiers natif pour l'import audio et projet ;
 - capture microphone native ;
 - export vers `Musique/Rhay Studio` via MediaStore ;
-- export WAV, MP3, FLAC et projet `.rhayproj` géré par l'interface Web ;
+- export WAV, MP3 et FLAC ; sauvegarde des projets avec leurs audios dans le stockage privé fiable de l'application ;
 - compilation reproductible par GitHub Actions.
 
-## Moteur audio mobile 5.10.7
+## Moteur audio mobile 5.10.8
 
 - mode Éco CPU activé par défaut et mémorisé par appareil ;
 - tampon de lecture équilibré pour éviter les craquements ;
@@ -20,11 +20,14 @@ Application Android native contenant Rhay Studio 5.10.7.
 - réverbe algorithmique légère, suréchantillonnage réduit et exciteur suspendu uniquement pendant l'aperçu Éco ;
 - rendu d'export hors ligne inchangé : chaîne complète, convolution et suréchantillonnage HQ à 48 kHz ;
 - les pistes muettes, vides ou inaudibles ne construisent pas leur rack lourd.
-- la largeur vocale utilise une matrice stéréo sans délai ni copie de voix ;
-- le tuner suit toute la prise et annule automatiquement un rendu qui présente un risque d'erreur d'octave ;
+- aucun élargisseur artificiel n'est placé sur les pistes ni sur le Master : gauche, centre et droite restent exacts, y compris avec une source mono ;
+- le panoramique possède une zone centrale verrouillée à zéro ;
+- le tuner est un analyseur de justesse non destructif : il affiche la note, la fréquence et les cents sans modifier la voix ;
+- les anciennes corrections de hauteur sont automatiquement retirées à l'ouverture d'un projet quand la copie pré-tuner existe ;
+- tous les effets sont désactivés par défaut sur les nouvelles pistes ;
 - les racks de piste et de groupe disposent de « Sélectionner tout » / « Désélectionner tout » ;
 - les faders d'effets restent réglables par défaut et réactivent leur effet dès qu'ils sont déplacés ;
-- la sauvegarde `.rhayproj` utilise le stockage de fichiers Android avec son MIME réel ;
+- la sauvegarde de projet est interne à l'application afin d'éviter définitivement les erreurs MIME Android ;
 - le calcul du mastering et l'activation du rack sont deux commandes séparées, avec verrouillage volontaire des faders.
 
 Le mode Éco est recommandé sur smartphone. Pour les projets chargés, centraliser la réverbe et le delay sur un groupe évite de calculer plusieurs copies du même effet.
