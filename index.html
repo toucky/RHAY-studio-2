@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="theme-color" content="#0c0f14">
-<title>Rhay Studio v5.10.3 ·  — v5.9.3 Sauvegarde native Downloads / Workflow Pro Android</title>
-<!-- Rhay Studio v5.10.8 : stéréo exacte, tuner non destructif et projets internes fiables -->
+<title>Rhay Studio v5.10.9 · Workflow Pro Android</title>
+<!-- Rhay Studio v5.10.9 : Auto-Tune manuel protégé et graphe audio sans retour -->
 <style>
 :root{--bg:#0c0f14;--bar:#12161d;--panel:#161b23;--panel2:#1d2430;--line:#28303c;--txt:#e8edf3;--dim:#8792a3;--teal:#22e3c6;--cyan:#37b6ff;--amber:#ffb43e;--red:#ff525a;--green:#3ddc84;--purple:#a97bff;--trackH:154px;--headW:168px;--trackScale:1;}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
@@ -763,7 +763,7 @@ function makeTrack(type){
     color2:"Naturelle",profile:"Chant",fx:false,voice:"auto",voiceManual:false,
     doses:{effet:((isV||isG)?.10:0),reverb:((isV||isG)?.35:0),delay:((isV||isG)?.06:0),eq:1,comp:1,noise:(isV?.58:0),rider:(isV?.72:(isG?.25:0)),dynEq:(isV?.68:(isG?.42:.45)),tape:(isV?.12:(isG?.16:.10)),duck:(type==="audio"?.55:0)},
     mic:{on:false,dose:1,model:"U87",autoGain:true,realtimeClean:true,inputType:"auto"},
-    tuner:{on:false,force:0,speed:0.6,key:0,scale:"chrom"},
+    tuner:{on:false,force:0,speed:0.45,key:0,scale:"maj"},
     cleaned:false,mixAnalyzed:false,mixCustomized:false,mixNeedsReanalysis:false,
     /* Aucun traitement ne démarre seul : la source, son centre et sa phase sont
        toujours conservés tant que l'utilisateur n'active pas explicitement un effet. */
@@ -1244,15 +1244,8 @@ function buildMicChain(ac,t){
   var pres=ac.createBiquadFilter();pres.type="peaking";pres.frequency.value=3600;pres.Q.value=1;pres.gain.value=M.pres*d;
   input.connect(hp);var first=hp;if(useHum){hp.connect(hum);first=hum;}first.connect(box);box.connect(nas);nas.connect(hard);hard.connect(body);
   body.connect(modelBody);modelBody.connect(tube);tube.connect(lev);lev.connect(levMk);levMk.connect(ds);ds.connect(pres);
-  var sum=ac.createGain();pres.connect(sum);
-  if(!LITE){
-    var exBp=ac.createBiquadFilter();exBp.type="bandpass";exBp.frequency.value=4200;exBp.Q.value=0.8;
-    var exWs=ac.createWaveShaper();exWs.curve=exciteCurve();exWs.oversample="2x";
-    var exHp=ac.createBiquadFilter();exHp.type="highpass";exHp.frequency.value=7000;exHp.Q.value=0.7;
-    var exG=ac.createGain();exG.gain.value=0.34*d;
-    pres.connect(exBp);exBp.connect(exWs);exWs.connect(exHp);exHp.connect(exG);exG.connect(sum);
-  }
-  var air=ac.createBiquadFilter();air.type="highshelf";air.frequency.value=11000;air.gain.value=M.air*d;sum.connect(air);
+  /* Chaîne strictement série : aucun exciteur parallèle ne recopie la voix. */
+  var air=ac.createBiquadFilter();air.type="highshelf";air.frequency.value=11000;air.gain.value=M.air*d;pres.connect(air);
   var dynOut=air;
   if(!LITE){var pk=ac.createDynamicsCompressor();pk.threshold.value=-10;pk.ratio.value=3;pk.attack.value=0.014;pk.release.value=0.13;pk.knee.value=6;air.connect(pk);dynOut=pk;}
   var tape=ac.createWaveShaper();tape.curve=tapeCurve(0.05*d);tape.oversample=LITE?"none":"2x";
@@ -1262,7 +1255,7 @@ function buildMicChain(ac,t){
   return {input:input,output:out};
 }
 function buildMonitorChain(ac,t){
-  // retour d'ecoute : uniquement des filtres (latence nulle) + une reverb bon marche.
+  // retour d'écoute : uniquement une chaîne série de filtres à latence nulle.
   // aucun DynamicsCompressor (chacun ajoute ~6 ms de pre-analyse), aucun surechantillonnage,
   // aucune convolution : c'est ce qui faisait grimper la latence pendant l'enregistrement.
   var P=VOX[t.color2]||VOX["Naturelle"],f0=voiceF0(t),MO=t.mic||{},MM=MIC_MODELS[MO.model]||MIC_MODELS.U87;
@@ -1275,16 +1268,6 @@ function buildMonitorChain(ac,t){
   var pr=ac.createBiquadFilter();pr.type="peaking";pr.frequency.value=P.presF;pr.Q.value=1;pr.gain.value=(P.pres+(MO.on?MM.pres:0))*dEq;nd.connect(pr);nd=pr;
   var air=ac.createBiquadFilter();air.type="highshelf";air.frequency.value=P.airF;air.gain.value=(P.air+(MO.on?MM.air:0))*dEq;nd.connect(air);nd=air;
   var out=ac.createGain();out.gain.value=0.85;nd.connect(out);
-  var rvAmt=P.rvMix*(DQ.reverb==null?1:DQ.reverb);
-  if(rvAmt>0.01){
-    var d1=ac.createDelay(0.3);d1.delayTime.value=0.031;
-    var d2=ac.createDelay(0.3);d2.delayTime.value=0.053;
-    var fb=ac.createGain();fb.gain.value=0.32;
-    var rv=ac.createGain();rv.gain.value=rvAmt*0.55;
-    nd.connect(d1);nd.connect(d2);d1.connect(fb);fb.connect(d2);d2.connect(fb);
-    d1.connect(rv);d2.connect(rv);rv.connect(out);
-  }
-  if(S.monDelayMs>0){var md=ac.createDelay(.5);md.delayTime.value=Math.min(.3,S.monDelayMs/1000);out.connect(md);out=md;}
   return {input:input,output:out};
 }
 /* Réverbe d'aperçu mobile : petit réseau de délais diffusants. Elle remplace la
@@ -1294,9 +1277,9 @@ function connectEcoReverb(ac,src,dst,dose,P){
   var wet=ac.createGain();wet.gain.value=P.rvMix*dose*.82;wet.connect(dst);
   var times=[.037,.061,.089];
   times.forEach(function(tm,ix){
-    var dl=ac.createDelay(.25),lp=ac.createBiquadFilter(),fb=ac.createGain(),g=ac.createGain();
-    dl.delayTime.value=tm;lp.type="lowpass";lp.frequency.value=5200-ix*700;fb.gain.value=.20+ix*.035;g.gain.value=.46-ix*.07;
-    hp.connect(dl);dl.connect(lp);lp.connect(fb);fb.connect(dl);lp.connect(g);g.connect(wet);
+    var dl=ac.createDelay(.25),lp=ac.createBiquadFilter(),g=ac.createGain();
+    dl.delayTime.value=tm;lp.type="lowpass";lp.frequency.value=5200-ix*700;g.gain.value=.46-ix*.07;
+    hp.connect(dl);dl.connect(lp);lp.connect(g);g.connect(wet);
   });
   return P.rvMix*dose*.82;
 }
@@ -1379,7 +1362,9 @@ function buildTrackGraph(ac,t,srcOrNull,forceLite){
       else{var conv=ac.createConvolver();conv.buffer=makeIR(ac,P.rvSize,P.rvTone);var rvG=ac.createGain();rvG.gain.value=P.rvMix*rvDose;mk.connect(conv);conv.connect(rvG);rvG.connect(mix);wRv=P.rvMix*rvDose;}
     }
     if(fxHas(t,"delay")&&dlDose>0.02&&P.dlMix>0){
-      var dl=ac.createDelay(1.5);dl.delayTime.value=P.dlT;var fb=ac.createGain();fb.gain.value=P.dlFb;var dlG=ac.createGain();dlG.gain.value=P.dlMix*dlDose;mk.connect(dl);dl.connect(fb);fb.connect(dl);dl.connect(dlG);dlG.connect(mix);wDl=P.dlMix*dlDose;
+      /* Un seul écho filtré, sans boucle de feedback : aucun signal ne revient
+         dans le graphe et aucune suite de copies vocales ne peut s'accumuler. */
+      var dl=ac.createDelay(1.5);dl.delayTime.value=P.dlT;var dlLp=ac.createBiquadFilter();dlLp.type="lowpass";dlLp.frequency.value=4200;var dlG=ac.createGain();dlG.gain.value=Math.min(.22,P.dlMix*dlDose);mk.connect(dl);dl.connect(dlLp);dlLp.connect(dlG);dlG.connect(mix);wDl=dlG.gain.value;
     }
     var pre=ac.createGain();pre.gain.value=an.gain;
     var MICP=t.mic||{on:false,dose:1};
@@ -2004,7 +1989,7 @@ function openLatency(){
     '<div class="export-progress" id="latProg"><i id="latProgBar"></i><b id="latProgTxt">0%</b></div>'+
     '<div class="status" id="latStatus">Compensation actuelle : '+cur+' ms</div>'+
     '<div class="hint" style="margin-top:-2px">La mesure émet 7 bips par le haut-parleur et les réécoute au micro : c’est la seule façon fiable de connaître la latence réelle de ton téléphone. Monte le volume, pose le téléphone sur une table et ne parle pas pendant la mesure.</div>'+
-    '<div class="hint">Utilise des écouteurs : sur haut-parleur le retour provoque un larsen.<br><b>Compensation de latence</b> : recale la prise enregistrée sur le rythme.<br><b>Retard du beat</b> : si tu t\'entends en retard sur le beat, monte-le jusqu\'à ce que voix et beat soient alignés dans tes écouteurs — la prise est recalée automatiquement.<br>Le mode <b>Direct</b> donne toujours le retour le plus rapide.</div>';
+    '<div class="hint">Utilise des écouteurs : sur haut-parleur le retour provoque un larsen.<br><b>Compensation de latence</b> : recale uniquement la prise enregistrée sur le rythme, sans retarder le retour audio.<br>Le mode <b>Direct</b> donne toujours le retour le plus rapide.</div>';
   $("ov").classList.add("on");
   $("latClose").onclick=function(){$("ov").classList.remove("on");};
   $("latMon").onchange=function(){S.monitor=$("latMon").checked;};
@@ -2153,18 +2138,18 @@ function readSlice(file,a,b){var bl=file.slice(a,b);if(bl.arrayBuffer)return bl.
 function decodeProjectBuffer(file,start,len){return readSlice(file,start,start+len).then(function(ab){return new Promise(function(resolve,reject){var copy=ab.slice(0);try{var r=actx().decodeAudioData(copy,function(b){resolve(b);},function(e){reject(e||new Error("decode"));});if(r&&r.then)r.then(resolve).catch(reject);}catch(e){reject(e);}});});}
 function projectClipFromJSON(c,bufs){var b=bufs[c.buffer],pre=c.preTune==null?null:bufs[c.preTune],safe=pre||b,src=(c.sourceOriginal==null?safe:bufs[c.sourceOriginal])||safe;return {id:+c.id||++cid,buffer:safe,_sourceOriginal:src,_orig:c.orig==null?null:bufs[c.orig],_noiseSource:c.noiseSource==null?null:bufs[c.noiseSource],_preTune:null,start:+c.start||0,offset:+c.offset||0,duration:+c.duration||((safe&&safe.duration)||0),fadeIn:+c.fadeIn||0,fadeOut:+c.fadeOut||0,name:c.name||"clip"};}
 function projectTrackFromJSON(t,bufs){
-  var isG=t.type==="groupe",isV=t.type==="voix";
+  var isG=t.type==="groupe",isV=t.type==="voix",savedTuner=t.tuner||{};
   var o={id:+t.id||++tid,name:t.name||"Piste",type:t.type||"audio",color:t.color||autoTrackColor(t.type),armed:false,mute:!!t.mute,solo:!!t.solo,vol:isFinite(+t.vol)?+t.vol:.8,pan:sanitizePan(t.pan),out:t.out==null?"master":t.out,frozen:!!t.frozen,
     color2:t.color2||"Naturelle",profile:t.profile||"Chant",fx:t.fx!==false,voice:t.voice||"auto",voiceManual:!!t.voiceManual,
     doses:t.doses||{effet:isV?.10:0,reverb:isV?.35:0,delay:isV?.06:0,eq:1,comp:1,noise:isV?.58:0,rider:isV?.72:0,dynEq:.45,tape:.1,duck:t.type==="audio"?.55:0},
-    mic:t.mic||{on:false,dose:1,model:"U87",autoGain:true,realtimeClean:true,inputType:"auto"},tuner:{on:false,force:0,speed:.6,key:0,scale:"chrom"},sw:t.sw||{},
+    mic:t.mic||{on:false,dose:1,model:"U87",autoGain:true,realtimeClean:true,inputType:"auto"},tuner:{on:false,force:Math.max(0,Math.min(1,+savedTuner.force||0)),speed:.45,key:Math.max(0,Math.min(11,+savedTuner.key||0)),scale:savedTuner.scale==="min"?"min":"maj"},sw:t.sw||{},
     cleaned:!!t.cleaned,mixAnalyzed:!!t.mixAnalyzed,mixCustomized:!!t.mixCustomized,mixNeedsReanalysis:!!t.mixNeedsReanalysis,
     clips:(t.clips||[]).map(function(c){return projectClipFromJSON(c,bufs);}),_an:null,_pro:null,_f0:0,_gain:null,_panNode:null,_input:null,_liveAn:null,_meterEl:null};
   o.sw.width=false;if(t.frozenState)o._frozenState={fx:t.frozenState.fx!==false,clips:(t.frozenState.clips||[]).map(function(c){return projectClipFromJSON(c,bufs);})};return o;
 }
 function applyProjectManifest(man,bufs,fileName){
   var st=man.state||{};if(S.playing)stopTransport(false);stopLiveRecViz();editUndo=[];S.tracks=(man.tracks||[]).map(function(t){return projectTrackFromJSON(t,bufs);});
-  ["bpm","sigTop","pxPerSec","trackH","trackScale","songLen","master","loopA","loopB","posAtStart","recOffsetMs","monDelayMs","cleanLevel"].forEach(function(k){if(st[k]!=null&&isFinite(+st[k]))S[k]=+st[k];});
+  ["bpm","sigTop","pxPerSec","trackH","trackScale","songLen","master","loopA","loopB","posAtStart","recOffsetMs","cleanLevel"].forEach(function(k){if(st[k]!=null&&isFinite(+st[k]))S[k]=+st[k];});S.monDelayMs=0;
   /* Éco CPU est un réglage de l'appareil, pas du projet : un ancien projet ne
      doit pas réactiver un mode trop lourd sur un smartphone modeste. */
   ["snap","loop","micNS"].forEach(function(k){if(st[k]!=null)S[k]=!!st[k];});S.safeScroll=false;["monitorMode","proProfile","exportFormat","exportFolder"].forEach(function(k){if(st[k]!=null)S[k]=st[k];});if(st.mastering)S.mastering=st.mastering;
@@ -2638,8 +2623,12 @@ function openFX(t){
       '<div class="cap">'+(isGrp?'Denoise et tuner sont liés aux clips sources : applique-les sur les pistes avant le groupe.':'Traitements appliqués à l’audio de la piste : ils restent actifs même dans un groupe.')+'</div>'+
       knob("Réduction bruit / bleed","fxNoise",Math.round(t.doses.noise*100))+
       '<div class="status" id="fxNoiseStatus">Denoise spectral adaptatif avec gate expander intégré.</div>'+
-      '<button class="mini" id="tnAnalyze" style="width:100%;margin-bottom:6px">🎼 Vérifier la justesse</button>'+ 
-      '<div class="status" id="tnStatus" style="margin:-2px 0 6px">Analyse non destructive : le tuner mesure la note mais ne transforme jamais la voix.</div>'+'</div>'+ 
+      knob("Dose Auto-Tune","fxTune",Math.round(t.tuner.force*100),0,100)+
+      '<div style="display:flex;gap:6px;margin:-4px 0 7px"><select id="tnKey" style="flex:1;padding:8px;font-size:12px">'+keys+'</select>'+ 
+        '<select id="tnScale" style="flex:1;padding:8px;font-size:12px"><option value="maj"'+(t.tuner.scale!=="min"?" selected":"")+'>Majeure</option>'+ 
+        '<option value="min"'+(t.tuner.scale==="min"?" selected":"")+'>Mineure</option></select></div>'+ 
+      '<button class="mini acc" id="tnApply" style="width:100%;margin-bottom:6px">🎤 Appliquer l’Auto-Tune manuel</button>'+ 
+      '<div class="status" id="tnStatus" style="margin:-2px 0 6px">Choisis la tonalité, la gamme et la dose, puis applique. Aucun choix automatique de tonalité.</div>'+'</div>'+ 
     '<div class="fx-step'+LKM+'"><div class="fx-step-title"><b>4</b> Micro Pro Studio</div>'+
       '<div style="display:flex;align-items:center;gap:8px"><div class="cap" style="margin:0">Préampli, gain automatique et couleur du microphone.</div>'+
         '<label style="margin-left:auto;font-size:12px;display:flex;align-items:center;gap:6px"><input type="checkbox" id="micOn" '+((t.mic&&t.mic.on)?"checked":"")+'> Activer</label></div>'+
@@ -2690,20 +2679,22 @@ function openFX(t){
       renderHeads();renderMixer();
     }).catch(function(){t._mixBusy=false;var b=$("fxAnalyze");if(b){b.disabled=false;b.textContent="✨ Analyser et mixer";}st.className="status err";st.textContent=isGrp?"Analyse du bus impossible.":"Analyse et mix impossibles.";});};
   $("fxPreview").onclick=function(){if(S.recording){var s=$("fxStatus");if(s){s.className="status err";s.textContent="Arrête l’enregistrement avant l’écoute de prévisualisation.";}return;}if(S.playing)stopTransport(false);S.posAtStart=t.clips[0]?t.clips[0].start:0;startTransport();};
-  $("tnAnalyze").onclick=function(){
-    var st=$("tnStatus");if(!t.clips.length){st.className="status err";st.textContent="Aucun audio sur cette piste.";return;}
-    /* Une ancienne correction PSOLA est retirée avant toute mesure. Le tuner est
-       volontairement non destructif : aucune mélodie ni octave ne peut être générée. */
-    t.clips.forEach(function(c){if(c._preTune){c.buffer=c._preTune;c._preTune=null;}});t.tuner.on=false;t.tuner.force=0;
-    var c=t.clips.slice().sort(function(a,b){return b.duration-a.duration;})[0],src=c.buffer;
-    st.className="status";st.textContent="Analyse stable de la hauteur…";
+  var tuneSl=$("fxTune");
+  tuneSl.oninput=function(){t.tuner.force=+tuneSl.value/100;$("fxTunev").textContent=tuneSl.value+"%";};
+  $("tnKey").onchange=function(){t.tuner.key=+$("tnKey").value;};
+  $("tnScale").onchange=function(){t.tuner.scale=$("tnScale").value;};
+  $("tnApply").onclick=function(){
+    var st=$("tnStatus"),bt=$("tnApply");if(!t.clips.length){st.className="status err";st.textContent="Aucun audio sur cette piste.";return;}
+    t.tuner.force=+tuneSl.value/100;t.tuner.key=+$("tnKey").value;t.tuner.scale=$("tnScale").value;
+    if(t.tuner.force<=.001){var restored=0;t.clips.forEach(function(c){if(c._preTune){c.buffer=c._preTune;c._preTune=null;restored++;}});t.tuner.on=false;markMixCustomized(t);invalidateMaster();renderLanes();st.className="status ok";st.textContent="✅ Auto-Tune retiré : voix originale restaurée.";return;}
+    bt.disabled=true;st.className="status";st.textContent="Auto-Tune manuel en cours · tonalité "+NOTES[t.tuner.key]+" "+(t.tuner.scale==="min"?"mineure":"majeure")+"…";
     setTimeout(function(){try{
-      var hz=medianF0(f0Track(src,true));
-      if(!(hz>0)){st.className="status";st.textContent="Aucune hauteur vocale assez stable détectée. La voix reste inchangée.";return;}
-      var midi=69+12*Math.log(hz/440)/Math.LN2,note=Math.round(midi),cents=Math.round((midi-note)*100),name=NOTES[((note%12)+12)%12]+(Math.floor(note/12)-1);
-      t._f0=hz;st.className="status ok";st.textContent="✅ Note dominante : "+name+" · "+Math.round(hz)+" Hz · "+(cents>=0?"+":"")+cents+" cents. Analyse uniquement, voix originale conservée.";
-      renderLanes();renderHeads();
-    }catch(e){st.className="status err";st.textContent="Analyse de justesse impossible sur ce clip. La voix reste inchangée.";}},30);
+      var ac=bufCtx(),changed=0,protectedCount=0;
+      t.clips.forEach(function(c){if(!c._preTune)c._preTune=c.buffer;var tuned=tuneBuffer(ac,c._preTune,{force:t.tuner.force,speed:.45,key:t.tuner.key,scale:t.tuner.scale});if(tuned===c._preTune)protectedCount++;else changed++;c.buffer=tuned;});
+      t.tuner.on=changed>0;markMixCustomized(t);invalidateMaster();renderLanes();renderHeads();bt.disabled=false;
+      if(!changed){st.className="status";st.textContent="Aucune correction sûre appliquée : hauteur instable ou risque d’artefact. La voix originale est conservée.";}
+      else{st.className="status ok";st.textContent="✅ Auto-Tune manuel : "+NOTES[t.tuner.key]+" "+(t.tuner.scale==="min"?"mineure":"majeure")+" · dose "+Math.round(t.tuner.force*100)+"%"+(protectedCount?" · "+protectedCount+" clip(s) protégé(s)":"")+".";}
+    }catch(e){bt.disabled=false;st.className="status err";st.textContent="Correction impossible : la voix originale est conservée.";}},30);
   };
   $("micOn").onchange=function(){t.mic.on=$("micOn").checked;if(t.mic.on)t.fx=true;markMixCustomized(t);restartFxGraph();renderHeads();renderMixer();};
   $("micModel").onchange=function(){t.mic.model=$("micModel").value;t.mic.on=true;t.fx=true;markMixCustomized(t);updateProIndicators(t._pro,t);restartFxGraph();renderHeads();renderMixer();};
@@ -2802,7 +2793,10 @@ function snapMidi(midi,key,scale){
 }
 function tuneBuffer(ac,buf,opts){
   var sr=buf.sampleRate,src=buf.getChannelData(0),n=src.length,nch=buf.numberOfChannels;
-  var tr=f0Track(buf,true),inputMedian=medianF0(tr);
+  var tr=f0Track(buf,true),inputMedian=medianF0(tr),voiced=0;
+  for(var vi=0;vi<tr.nF;vi++)if(tr.f0[vi]>0)voiced++;
+  /* Une correction sans assez de hauteur fiable fabrique du bruit musical. */
+  if(!inputMedian||voiced<Math.max(6,tr.nF*.08))return buf;
   var out=ac.createBuffer(nch,n,sr),wsum=new Float32Array(n),i;
   /* Les marques de grain se posent sur une version passe-bas ZERO PHASE du signal :
      sur le signal brut, le maximum tombe souvent sur une crête de formant et non sur
@@ -2814,14 +2808,15 @@ function tuneBuffer(ac,buf,opts){
   var marks=[],pos=0;
   while(pos<n-2){
     var fi=Math.min(tr.nF-1,Math.floor(pos/tr.hop)),f=tr.f0[fi];
+    if(f>0&&fi>0&&fi+1<tr.nF){var fp=tr.f0[fi-1],fn=tr.f0[fi+1];if(!(fp>0&&fn>0)||Math.abs(Math.log(fn/fp)/Math.LN2)>.12)f=0;}
     if(!(f>0)){pos+=Math.floor(sr*0.01);continue;}
     var per=sr/f,s0=Math.max(0,Math.floor(pos-per*0.3)),e0=Math.min(n-1,Math.floor(pos+per*0.3));
     var bi=Math.min(n-1,Math.floor(pos)),bv=-1e9;
     for(i=s0;i<=e0;i++){if(glo[i]>bv){bv=glo[i];bi=i;}}
-    marks.push({p:bi,f:f});
-    pos=bi+per;
+    if(!marks.length||bi>marks[marks.length-1].p+per*.48)marks.push({p:bi,f:f});
+    pos=Math.max(pos+per*.72,bi+per*.82);
   }
-  if(marks.length<3)return buf;
+  if(marks.length<8)return buf;
   var force=Math.max(0,Math.min(1,opts.force)),spd=Math.max(0.02,Math.min(1,opts.speed));
   var cur=0,op=marks[0].p,mi=0,lastNote=null,events=[];
   while(op<n&&mi<marks.length){
@@ -2831,12 +2826,12 @@ function tuneBuffer(ac,buf,opts){
     var tgtNote=snapMidi(midi,opts.key,opts.scale);
     if(lastNote!==null&&Math.abs(midi-lastNote)<0.72)tgtNote=lastNote;
     lastNote=tgtNote;
-    var want=(tgtNote-midi)*force,lim=opts.scale==="rob"?2:1.25;
+    var want=(tgtNote-midi)*force,lim=1.05;
     if(want>lim)want=lim; if(want<-lim)want=-lim;
     cur+=(want-cur)*spd;
     var tf=m.f*Math.pow(2,cur/12),oper=sr/tf;
-    var L=Math.max(2,Math.floor(per2)),gc=oper/L;
-    events.push({sp:m.p,op:Math.round(op),L:L,gc:gc});
+    var L=Math.max(2,Math.floor(per2));
+    events.push({sp:m.p,op:Math.round(op),L:L});
     for(var k=-L;k<=L;k++){var oi=Math.round(op)+k;if(oi<0||oi>=n)continue;wsum[oi]+=0.5-0.5*Math.cos(Math.PI*(k+L)/L);}
     op+=oper;
   }
@@ -2844,15 +2839,22 @@ function tuneBuffer(ac,buf,opts){
     var input=buf.getChannelData(cc),o=out.getChannelData(cc);
     for(var ev=0;ev<events.length;ev++){var E=events[ev];
       for(k=-E.L;k<=E.L;k++){var si=E.sp+k,oi2=E.op+k;if(si<0||si>=n||oi2<0||oi2>=n)continue;
-        var w=0.5-0.5*Math.cos(Math.PI*(k+E.L)/E.L);o[oi2]+=input[si]*w*E.gc;}}
-    for(i=0;i<n;i++){if(wsum[i]<=0.08)o[i]=input[i];else{o[i]/=wsum[i];if(o[i]>1)o[i]=1;else if(o[i]<-1)o[i]=-1;}}
+        var w=0.5-0.5*Math.cos(Math.PI*(k+E.L)/E.L);o[oi2]+=input[si]*w;}}
+    var peak=0,rmsIn=0,rmsOut=0,maxStepIn=0,maxStepOut=0,prevIn=input[0]||0,prevOut=0;
+    for(i=0;i<n;i++){
+      var shifted=wsum[i]>.035?o[i]/wsum[i]:input[i],blend=Math.max(0,Math.min(1,(wsum[i]-.035)/.24));
+      o[i]=input[i]*(1-blend)+shifted*blend;var av=Math.abs(o[i]);if(av>peak)peak=av;
+      rmsIn+=input[i]*input[i];rmsOut+=o[i]*o[i];if(i){maxStepIn=Math.max(maxStepIn,Math.abs(input[i]-prevIn));maxStepOut=Math.max(maxStepOut,Math.abs(o[i]-prevOut));}prevIn=input[i];prevOut=o[i];
+    }
+    var safeGain=peak>.985?.985/peak:1;for(i=0;i<n;i++)o[i]*=safeGain;
+    /* Rejette tout rendu présentant pompage, rupture ou crête anormale. */
+    var energyRatio=Math.sqrt((rmsOut+1e-12)/(rmsIn+1e-12));if(energyRatio<.72||energyRatio>1.38||maxStepOut>Math.max(.32,maxStepIn*3.2))return buf;
     if(out.copyToChannel)out.copyToChannel(o,cc);
   }
-  /* Garde de sécurité : la correction autorisée ne dépasse jamais 1,25 demi-ton.
-     Si le contrôle de sortie détecte malgré tout un saut proche d'une octave,
-     le clip source est conservé au lieu de livrer une voix doublée/grave/aiguë. */
+  /* Garde de sécurité : le déplacement global doit rester compatible avec la
+     limite d'un demi-ton environ. Une octave ou sous-octave est toujours rejetée. */
   var outputMedian=medianF0(f0Track(out));
-  if(inputMedian>0&&outputMedian>0){var octaveRatio=outputMedian/inputMedian;if(octaveRatio<.78||octaveRatio>1.28)return buf;}
+  if(!(outputMedian>0))return buf;var octaveRatio=outputMedian/inputMedian;if(octaveRatio<.88||octaveRatio>1.14)return buf;
   return out;
 }
 /* ---- Denoise spectral adaptatif + gate expander (hors-ligne, sur le clip) ---- */
