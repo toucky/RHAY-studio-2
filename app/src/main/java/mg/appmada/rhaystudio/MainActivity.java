@@ -380,7 +380,12 @@ public final class MainActivity extends Activity {
                                 Environment.DIRECTORY_MUSIC + "/" + exportFolder);
                         values.put(MediaStore.MediaColumns.IS_PENDING, 1);
                         ContentResolver resolver = activity.getContentResolver();
-                        saveUri = resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values);
+                        Uri collection = safeMime.startsWith("audio/")
+                                ? MediaStore.Audio.Media.getContentUri(
+                                        MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                                : MediaStore.Files.getContentUri(
+                                        MediaStore.VOLUME_EXTERNAL_PRIMARY);
+                        saveUri = resolver.insert(collection, values);
                         if (saveUri == null) {
                             return "ERR:creation_export";
                         }
@@ -514,11 +519,20 @@ public final class MainActivity extends Activity {
 
         private static String sanitizeFolder(String value) {
             String cleaned = value == null ? "Rhay Studio" : value.trim();
-            cleaned = cleaned.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_");
-            if (cleaned.isEmpty() || ".".equals(cleaned) || "..".equals(cleaned)) {
-                cleaned = "Rhay Studio";
+            cleaned = cleaned.replace('\\', '/').replaceAll("/{2,}", "/");
+            StringBuilder safe = new StringBuilder();
+            for (String part : cleaned.split("/")) {
+                String segment = part.trim().replaceAll("[:*?\"<>|\\p{Cntrl}]", "_");
+                if (segment.isEmpty() || ".".equals(segment) || "..".equals(segment)) {
+                    continue;
+                }
+                if (safe.length() > 0) {
+                    safe.append('/');
+                }
+                safe.append(segment);
             }
-            return cleaned.length() > 64 ? cleaned.substring(0, 64) : cleaned;
+            cleaned = safe.length() == 0 ? "Rhay Studio" : safe.toString();
+            return cleaned.length() > 120 ? cleaned.substring(0, 120) : cleaned;
         }
 
         private static String sanitizeMime(String value) {

@@ -1,6 +1,6 @@
 # Rhay Studio Android
 
-Application Android native contenant Rhay Studio 5.10.6.
+Application Android native contenant Rhay Studio 5.10.7.
 
 ## Correctifs inclus
 
@@ -9,10 +9,10 @@ Application Android native contenant Rhay Studio 5.10.6.
 - sélecteur de fichiers natif pour l'import audio et projet ;
 - capture microphone native ;
 - export vers `Musique/Rhay Studio` via MediaStore ;
-- export WAV, MP3, FLAC, AAC/M4A et projet `.rhayproj` géré par l'interface Web ;
+- export WAV, MP3, FLAC et projet `.rhayproj` géré par l'interface Web ;
 - compilation reproductible par GitHub Actions.
 
-## Moteur audio mobile 5.10.6
+## Moteur audio mobile 5.10.7
 
 - mode Éco CPU activé par défaut et mémorisé par appareil ;
 - tampon de lecture équilibré pour éviter les craquements ;
@@ -20,6 +20,11 @@ Application Android native contenant Rhay Studio 5.10.6.
 - réverbe algorithmique légère, suréchantillonnage réduit et exciteur suspendu uniquement pendant l'aperçu Éco ;
 - rendu d'export hors ligne inchangé : chaîne complète, convolution et suréchantillonnage HQ à 48 kHz ;
 - les pistes muettes, vides ou inaudibles ne construisent pas leur rack lourd.
+- la largeur vocale utilise une matrice stéréo sans délai ni copie de voix ;
+- le tuner suit toute la prise et annule automatiquement un rendu qui présente un risque d'erreur d'octave ;
+- les racks de piste et de groupe disposent de « Sélectionner tout » / « Désélectionner tout » ;
+- la sauvegarde `.rhayproj` utilise le stockage de fichiers Android avec son MIME réel ;
+- le calcul du mastering et l'activation du rack sont deux commandes séparées, avec verrouillage volontaire des faders.
 
 Le mode Éco est recommandé sur smartphone. Pour les projets chargés, centraliser la réverbe et le delay sur un groupe évite de calculer plusieurs copies du même effet.
 

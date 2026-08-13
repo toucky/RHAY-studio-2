@@ -21,6 +21,17 @@ assert.match(html, /function rackLatencySec\(/);
 assert.match(html, /function routeLatencySec\(/);
 assert.match(html, /var ECO=\(ac===ctx&&S\.eco\)/);
 assert.match(html, /LITE\?"none":"4x"/);
+assert.match(html, /function fadersLocked\(\)/);
+assert.match(html, /id="fxSelectAll"/);
+assert.match(html, /id="fxDeselectAll"/);
+assert.match(html, /Commencer le mastering/);
+assert.match(html, /Activer les effets du rack mastering/);
+assert.match(html, /id="mLockFaders"/);
+assert.match(html, /application\/x-rhay-project/);
+assert.match(html, /function f0Track\(buf,fullLength\)/);
+assert.match(html, /octaveRatio<\.78\|\|octaveRatio>1\.28/);
+assert.doesNotMatch(html, /function exportOpus\(/);
+assert.doesNotMatch(html, /data-f="opus"/);
 
 const digest = value => createHash('sha256').update(value).digest('hex');
 assert.equal(digest(rootHtml), digest(html), 'index.html racine différent de l’asset Android');
@@ -33,8 +44,12 @@ assert.ok(existsSync('app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml'));
 assert.ok(existsSync('app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml'));
 
 const gradle = readFileSync('app/build.gradle', 'utf8');
-assert.match(gradle, /versionCode 51006/);
-assert.match(gradle, /versionName '5\.10\.6'/);
+assert.match(gradle, /versionCode 51007/);
+assert.match(gradle, /versionName '5\.10\.7'/);
 assert.match(gradle, /applicationId 'mg\.appmada\.rhaystudio\.v5'/);
 
-console.log('Rhay Studio 5.10.6: vérifications statiques réussies.');
+const activity = readFileSync('app/src/main/java/mg/appmada/rhaystudio/MainActivity.java', 'utf8');
+assert.match(activity, /MediaStore\.Files\.getContentUri/);
+assert.match(activity, /safeMime\.startsWith\("audio\/"\)/);
+
+console.log('Rhay Studio 5.10.7: vérifications statiques réussies.');
