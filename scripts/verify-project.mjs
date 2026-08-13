@@ -22,6 +22,7 @@ assert.match(html, /function routeLatencySec\(/);
 assert.match(html, /var ECO=\(ac===ctx&&S\.eco\)/);
 assert.match(html, /LITE\?"none":"4x"/);
 assert.match(html, /function fadersLocked\(\)/);
+assert.match(html, /safeScroll:false/);
 assert.match(html, /id="fxSelectAll"/);
 assert.match(html, /id="fxDeselectAll"/);
 assert.match(html, /Commencer le mastering/);

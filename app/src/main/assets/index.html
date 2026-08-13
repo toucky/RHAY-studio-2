@@ -688,7 +688,7 @@ function requirePro(feature){if(LIC.pro)return true;openLicence(feature);return 
 var S={bpm:90,sigTop:4,pxPerSec:80,trackH:154,trackScale:1,tracks:[],selTrack:null,selClip:null,playing:false,recording:false,loop:false,click:false,playStart:0,posAtStart:0,loopA:0,loopB:8,songLen:16,master:1.0,snap:false,nextColor:0,
 monitor:false,monitorMode:"direct",recOffsetMs:0,monDelayMs:0,micNS:true,startMark:0,
 proProfile:"Chant",cleanLevel:0,lastAnalysis:null,aiBusy:false,analysisBusy:false,masterBusy:false,mixAutoBusy:false,
-safeScroll:true,exportFormat:"wav",exportFolder:"Rhay Studio",eco:true,
+safeScroll:false,exportFormat:"wav",exportFolder:"Rhay Studio",eco:true,
 projectName:"Nouveau projet",projectFolder:"Rhay Studio/Projets",projectFileName:"",projectLoadedAt:0,
 mastering:{on:false,fadersLocked:false,genre:"auto",color:"Neutre",dose:1,mode:"finalize",glue:true,maximize:false,maximizeDose:.7,corr:null,gain:1,measured:null,analyzed:false,genreUsed:null,postPeak:0,postLufs:0,limiterDrive:0}};
 var COLORS=["#22e3c6","#37b6ff","#ffb43e","#ff525a","#a97bff","#3ddc84","#ff8ac4","#ffd24a"];
@@ -2195,7 +2195,7 @@ function applyProjectManifest(man,bufs,fileName){
   ["bpm","sigTop","pxPerSec","trackH","trackScale","songLen","master","loopA","loopB","posAtStart","recOffsetMs","monDelayMs","cleanLevel"].forEach(function(k){if(st[k]!=null&&isFinite(+st[k]))S[k]=+st[k];});
   /* Éco CPU est un réglage de l'appareil, pas du projet : un ancien projet ne
      doit pas réactiver un mode trop lourd sur un smartphone modeste. */
-  ["snap","loop","micNS","safeScroll"].forEach(function(k){if(st[k]!=null)S[k]=!!st[k];});["monitorMode","proProfile","exportFormat","exportFolder"].forEach(function(k){if(st[k]!=null)S[k]=st[k];});if(st.mastering)S.mastering=st.mastering;
+  ["snap","loop","micNS"].forEach(function(k){if(st[k]!=null)S[k]=!!st[k];});S.safeScroll=false;["monitorMode","proProfile","exportFormat","exportFolder"].forEach(function(k){if(st[k]!=null)S[k]=st[k];});if(st.mastering)S.mastering=st.mastering;
   S.projectName=cleanProjectName(man.projectName||String(fileName||"Projet").replace(/\.rhayproj$/i,""));S.projectFileName=fileName||"";S.projectLoadedAt=Date.now();
   tid=0;cid=0;S.tracks.forEach(function(t){tid=Math.max(tid,t.id||0);(t.clips||[]).forEach(function(c){cid=Math.max(cid,c.id||0);});if(t._frozenState)(t._frozenState.clips||[]).forEach(function(c){cid=Math.max(cid,c.id||0);});});
   S.selTrack=S.tracks.filter(function(t){return t.id===st.selectedTrackId;})[0]||S.tracks[0]||null;S.selClip=null;if(S.selTrack&&st.selectedClipId)S.selClip=S.selTrack.clips.filter(function(c){return c.id===st.selectedClipId;})[0]||null;

@@ -23,6 +23,7 @@ Application Android native contenant Rhay Studio 5.10.7.
 - la largeur vocale utilise une matrice stéréo sans délai ni copie de voix ;
 - le tuner suit toute la prise et annule automatiquement un rendu qui présente un risque d'erreur d'octave ;
 - les racks de piste et de groupe disposent de « Sélectionner tout » / « Désélectionner tout » ;
+- les faders d'effets restent réglables par défaut et réactivent leur effet dès qu'ils sont déplacés ;
 - la sauvegarde `.rhayproj` utilise le stockage de fichiers Android avec son MIME réel ;
 - le calcul du mastering et l'activation du rack sont deux commandes séparées, avec verrouillage volontaire des faders.
 
