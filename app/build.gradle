@@ -1,0 +1,30 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'mg.appmada.rhaystudio'
+    compileSdk 35
+
+    defaultConfig {
+        // New stable ID: the legacy APK signing key is unavailable, so reusing
+        // its package would make Android reject this corrected application.
+        applicationId 'mg.appmada.rhaystudio.v5'
+        minSdk 24
+        targetSdk 35
+        versionCode 51005
+        versionName '5.10.5'
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            shrinkResources false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
