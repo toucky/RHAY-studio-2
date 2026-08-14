@@ -10,7 +10,8 @@ android {
         // Package séparé pour éviter tout conflit de signature avec les APK de test précédents.
         applicationId 'mg.appmada.rhaystudio.m9'
         minSdk 24
-        targetSdk 35
+        // Sideload Android 7+ robuste. La capture audio interne est explicitement autorisée dans le manifeste.
+        targetSdk 29
         versionCode 51022
         versionName '5.10.22'
     }
