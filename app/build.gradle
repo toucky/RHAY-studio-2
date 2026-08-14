@@ -7,13 +7,12 @@ android {
     compileSdk 35
 
     defaultConfig {
-        // New stable ID: the legacy APK signing key is unavailable, so reusing
-        // its package would make Android reject this corrected application.
-        applicationId 'mg.appmada.rhaystudio.v5'
+        // Package séparé pour éviter tout conflit de signature avec les APK de test précédents.
+        applicationId 'mg.appmada.rhaystudio.m9'
         minSdk 24
         targetSdk 35
-        versionCode 51009
-        versionName '5.10.9'
+        versionCode 51022
+        versionName '5.10.22'
     }
 
     buildTypes {
