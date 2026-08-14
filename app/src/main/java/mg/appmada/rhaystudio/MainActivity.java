@@ -10,8 +10,10 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.media.AudioAttributes;
 import android.media.AudioFormat;
 import android.media.AudioRecord;
+import android.media.AudioTrack;
 import android.media.MediaRecorder;
 import android.net.Uri;
 import android.os.Build;
@@ -212,7 +214,10 @@ public final class MainActivity extends Activity {
         private final ByteArrayOutputStream micQueue = new ByteArrayOutputStream();
 
         private volatile boolean micRunning;
+        private volatile boolean monitorEnabled;
+        private volatile float monitorGain = 0.90f;
         private AudioRecord audioRecord;
+        private AudioTrack monitorTrack;
         private Thread micThread;
         private int sampleRate = 48000;
 
@@ -246,6 +251,57 @@ public final class MainActivity extends Activity {
         public void askMic() {
             activity.runOnUiThread(() -> activity.requestPermissions(
                     new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_MICROPHONE));
+        }
+
+        /**
+         * Native direct monitoring switch. This is intentionally independent from WebAudio:
+         * the exact PCM bytes read by AudioRecord are sent to AudioTrack in the same native loop.
+         */
+        @JavascriptInterface
+        public void monitorSet(boolean enabled) {
+            synchronized (micLock) {
+                monitorEnabled = enabled;
+                if (!micRunning) {
+                    if (!enabled) {
+                        stopMonitorTrackLocked();
+                    }
+                    return;
+                }
+                if (enabled) {
+                    ensureMonitorTrackLocked();
+                } else {
+                    stopMonitorTrackLocked();
+                }
+            }
+        }
+
+        @JavascriptInterface
+        public void monitorGain(float gain) {
+            float safe = Math.max(0f, Math.min(1f, gain));
+            monitorGain = safe;
+            AudioTrack track = monitorTrack;
+            if (track != null) {
+                try {
+                    track.setVolume(safe);
+                } catch (RuntimeException ignored) {
+                }
+            }
+        }
+
+        @JavascriptInterface
+        public String monitorStatus() {
+            AudioTrack track = monitorTrack;
+            if (!monitorEnabled) {
+                return "off";
+            }
+            if (track == null) {
+                return "pending";
+            }
+            try {
+                return track.getPlayState() == AudioTrack.PLAYSTATE_PLAYING ? "active" : "inactive";
+            } catch (RuntimeException ignored) {
+                return "inactive";
+            }
         }
 
         @JavascriptInterface
@@ -283,14 +339,64 @@ public final class MainActivity extends Activity {
                     micQueue.reset();
                     audioRecord.startRecording();
                     micRunning = true;
-                    final int chunkSize = Math.max(4096, bufferSize / 2);
+                    if (monitorEnabled) {
+                        ensureMonitorTrackLocked();
+                    }
+                    // 10 ms PCM blocks at the active sample rate. The recorder keeps its larger
+                    // internal buffer, while the monitor path stays responsive.
+                    final int chunkSize = Math.max(640,
+                            Math.min(1920, Math.max(1, sampleRate / 100) * 2));
                     micThread = new Thread(() -> readMicrophone(chunkSize), "RhayMicrophone");
+                    micThread.setPriority(Thread.MAX_PRIORITY);
                     micThread.start();
                     return "";
                 } catch (RuntimeException error) {
                     stopMicLocked();
                     return errorMessage(error);
                 }
+            }
+        }
+
+        private void ensureMonitorTrackLocked() {
+            if (!monitorEnabled || monitorTrack != null) {
+                return;
+            }
+            try {
+                int minOutput = AudioTrack.getMinBufferSize(sampleRate,
+                        AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
+                if (minOutput <= 0) {
+                    return;
+                }
+                int twentyMs = Math.max(1024, (sampleRate / 50) * 2);
+                int outputBuffer = Math.max(minOutput, twentyMs);
+
+                AudioFormat format = new AudioFormat.Builder()
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setSampleRate(sampleRate)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .build();
+                AudioAttributes attributes = new AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build();
+                AudioTrack.Builder builder = new AudioTrack.Builder()
+                        .setAudioAttributes(attributes)
+                        .setAudioFormat(format)
+                        .setTransferMode(AudioTrack.MODE_STREAM)
+                        .setBufferSizeInBytes(outputBuffer);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    builder.setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY);
+                }
+                AudioTrack track = builder.build();
+                if (track.getState() != AudioTrack.STATE_INITIALIZED) {
+                    track.release();
+                    return;
+                }
+                track.setVolume(monitorGain);
+                track.play();
+                monitorTrack = track;
+            } catch (RuntimeException ignored) {
+                stopMonitorTrackLocked();
             }
         }
 
@@ -310,6 +416,32 @@ public final class MainActivity extends Activity {
                 if (count > 0) {
                     synchronized (micQueue) {
                         micQueue.write(buffer, 0, count);
+                    }
+                    if (monitorEnabled) {
+                        AudioTrack track = monitorTrack;
+                        if (track == null) {
+                            synchronized (micLock) {
+                                ensureMonitorTrackLocked();
+                                track = monitorTrack;
+                            }
+                        }
+                        if (track != null) {
+                            try {
+                                int offset = 0;
+                                while (offset < count && micRunning && monitorEnabled) {
+                                    int written = track.write(buffer, offset, count - offset,
+                                            AudioTrack.WRITE_BLOCKING);
+                                    if (written <= 0) {
+                                        break;
+                                    }
+                                    offset += written;
+                                }
+                            } catch (RuntimeException ignored) {
+                                synchronized (micLock) {
+                                    stopMonitorTrackLocked();
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -337,8 +469,32 @@ public final class MainActivity extends Activity {
             return sampleRate;
         }
 
+        private void stopMonitorTrackLocked() {
+            AudioTrack track = monitorTrack;
+            monitorTrack = null;
+            if (track != null) {
+                try {
+                    track.pause();
+                } catch (RuntimeException ignored) {
+                }
+                try {
+                    track.flush();
+                } catch (RuntimeException ignored) {
+                }
+                try {
+                    track.stop();
+                } catch (RuntimeException ignored) {
+                }
+                try {
+                    track.release();
+                } catch (RuntimeException ignored) {
+                }
+            }
+        }
+
         private void stopMicLocked() {
             micRunning = false;
+            stopMonitorTrackLocked();
             AudioRecord recorder = audioRecord;
             audioRecord = null;
             if (recorder != null) {
