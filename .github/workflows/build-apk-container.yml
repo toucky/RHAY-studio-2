@@ -39,7 +39,8 @@ jobs:
           mkdir -p rhay-artifact
           cp app/build/outputs/apk/debug/app-debug.apk rhay-artifact/container.apk
           cp "$ANDROID_HOME/build-tools/35.0.0/lib/apksigner.jar" rhay-artifact/apksigner.jar
-          cp "$HOME/.android/debug.keystore" rhay-artifact/debug.keystore
+          cp "$ANDROID_HOME/build-tools/35.0.0/zipalign" rhay-artifact/zipalign
+          chmod +x rhay-artifact/zipalign
           ls -lh rhay-artifact
 
       - name: Upload container
