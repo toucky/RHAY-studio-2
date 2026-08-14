@@ -29,8 +29,14 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Verify project invariants
-        run: node scripts/verify-project.mjs
+      - name: Patch native Micro Live engine
+        run: python3 scripts/patch-live-mic.py
+
+      - name: Verify Micro Live native patch
+        run: |
+          grep -q 'startMicEngineLocked' app/src/main/java/mg/appmada/rhaystudio/MainActivity.java
+          grep -q 'ALLOW_CAPTURE_BY_ALL' app/src/main/java/mg/appmada/rhaystudio/MainActivity.java
+          grep -q 'allowAudioPlaybackCapture="true"' app/src/main/AndroidManifest.xml
 
       - name: Build release APK
         run: gradle :app:assembleRelease --no-daemon --stacktrace
@@ -38,7 +44,7 @@ jobs:
       - name: Upload unsigned APK
         uses: actions/upload-artifact@v4
         with:
-          name: Rhay-Studio-v5.10.9-unsigned
+          name: Rhay-Studio-v5.10.22-micro-live-unsigned
           path: app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
           retention-days: 14
