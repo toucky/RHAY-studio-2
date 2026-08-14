@@ -1,0 +1,35 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.rhaystudio.app'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.rhaystudio.app.monitoringtest'
+        minSdk 23
+        targetSdk 35
+        versionCode 51021
+        versionName '5.10.21'
+    }
+
+    buildTypes {
+        debug {
+            debuggable false
+            minifyEnabled false
+        }
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
+}
